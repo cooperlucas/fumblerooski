@@ -2632,6 +2632,18 @@ export function gameFromSummary(lg, id, data) {
       }
     }
   }
+  // Football timeouts reset each half, but the feed keeps the game's running total. In the second half, count this half's
+  // timeout plays (they carry the team) off the full play list; at halftime everyone has three again.
+  if (game.state === 'live' && L.sport === 'football' && Number(game.period) <= 4) {
+    const hp = (data.drives?.previous || []).concat(data.drives?.current ? [data.drives.current] : []).flatMap((d) => d.plays || []);
+    const src = hp.length ? hp : (Array.isArray(data.plays) ? data.plays : []);
+    const half2 = Number(game.period) >= 3 || /halftime/i.test(game.statusText || '');
+    if (half2 && src.length) {
+      const used = (tid) => new Set(src.filter((x) => Number(x.period?.number) >= 3 && /^timeout$/i.test(String(x.type?.text || '')) && String(x.team?.id || x.start?.team?.id || '') === String(tid)).map((x) => x.id || x.sequenceNumber || x.text)).size;
+      const mk = (tid) => ({ left: /halftime/i.test(game.statusText || '') && Number(game.period) < 3 ? 3 : Math.max(0, 3 - used(tid)), total: 3 });
+      game.timeouts = { away: mk(game.away.id), home: mk(game.home.id) };
+    }
+  }
   const started = game.state === 'live' || game.state === 'final';
   const plays = (data.scoringPlays || []).map((p) => ({
     text: cleanText(p.text),
