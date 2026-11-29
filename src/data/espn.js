@@ -95,11 +95,18 @@ function builtIn(lg, id, abbr) {
   const v = LEAGUE[lg]?.college ? COLLEGE_COLORS[id] : (PRO_COLORS[lg]?.[id] || PRO_COLORS[lg]?.[String(abbr || '').toUpperCase()]);
   return v ? [v.slice(0, 6), v.length >= 12 ? v.slice(6, 12) : null] : null;
 }
+// The feed fills in plain black (000000, with black or white as the second color) for many small colleges that it has
+// no colors for. That isn't a color: never let it stand over a real one that ships with the app.
+const dark = (h) => { const x = String(h || '').replace('#', ''); return hexOk(x) && lum(x) <= 0.012; };
+const pale = (h) => { const x = String(h || '').replace('#', ''); return hexOk(x) && lum(x) >= 0.7; };
+const blank = (c, a) => dark(c) && (!a || dark(a) || pale(a));
 function bookGet(lg, id, abbr) {
   loadBook();
   let k = book.get(`${lg}:${id}`);
   if (!k && LEAGUE[lg]?.college) for (const o of COLLEGE) { k = book.get(`${o}:${id}`); if (k) break; }
-  return k || builtIn(lg, id, abbr);
+  const b = builtIn(lg, id, abbr);
+  if (k && blank(k[0], k[1]) && b && !blank(b[0], b[1])) return b;
+  return k || b;
 }
 const knowsColor = (t, lg) => hexOk(t?.color) || !!bookGet(lg, t?.id, t?.abbreviation);
 // Teams saved earlier (search index, pinned teams) may carry a stand-in color: use the real one once we know it.
@@ -148,7 +155,7 @@ export function normTeam(t, lg) {
   if (t.id != null && COLOR_FIX[`${lg}:${t.id}`]) { const [c, a] = COLOR_FIX[`${lg}:${t.id}`]; t = { ...t, color: c, alternateColor: a }; }
   if (t.id != null) {
     const key = `${lg}:${t.id}`;
-    if (hexOk(t.color)) learn(key, String(t.color), hexOk(t.alternateColor) ? String(t.alternateColor) : null);
+    if (hexOk(t.color) && !blank(t.color, t.alternateColor)) learn(key, String(t.color), hexOk(t.alternateColor) ? String(t.alternateColor) : null);
     else { const k = bookGet(lg, t.id, t.abbreviation); if (k) t = { ...t, color: k[0], alternateColor: k[1] }; }
   }
   // Game pages do not send the short name, so build it: schools go by place ("Virginia Tech"), pros by nickname ("Bills").
