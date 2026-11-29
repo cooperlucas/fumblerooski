@@ -2764,7 +2764,13 @@ export function gameFromSummary(lg, id, data) {
     const src = hp.length ? hp : (Array.isArray(data.plays) ? data.plays : []);
     const half2 = Number(game.period) >= 3 || /halftime/i.test(game.statusText || '');
     if (half2 && src.length) {
-      const used = (tid) => new Set(src.filter((x) => Number(x.period?.number) >= 3 && /^timeout$/i.test(String(x.type?.text || '')) && String(x.team?.id || x.start?.team?.id || '') === String(tid)).map((x) => x.id || x.sequenceNumber || x.text)).size;
+      // Who called it: the play's text ("Timeout #2 by IND at 02:24"). The play's start team is the offense, not the caller.
+      const caller = (x) => {
+        const ab = (String(x.text || '').match(/\bby\s+([A-Z][A-Z0-9&.]{1,5})\b/) || [])[1];
+        if (ab) { const t = [game.away, game.home].find((t) => String(t.abbr || '').toUpperCase() === ab.toUpperCase().slice(0, 4)); if (t) return String(t.id); }
+        return String(x.team?.id || '');
+      };
+      const used = (tid) => new Set(src.filter((x) => Number(x.period?.number) >= 3 && /^timeout$/i.test(String(x.type?.text || '')) && caller(x) === String(tid)).map((x) => x.id || x.sequenceNumber || x.text)).size;
       const mk = (tid) => ({ left: /halftime/i.test(game.statusText || '') && Number(game.period) < 3 ? 3 : Math.max(0, 3 - used(tid)), total: 3 });
       // The feed sometimes files TV and official timeouts under a team (seven "Alabama" timeouts in one half). More than
       // three in a half can't be real, and then no count from the feed can be trusted: show no dots rather than wrong ones.
