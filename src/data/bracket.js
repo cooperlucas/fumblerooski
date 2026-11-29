@@ -84,6 +84,14 @@ export function buildBracket(t, games) {
       }
     }
   }
+  // A slot still "TBD" (its game not played yet) can't be matched by team. When a round has exactly one open slot and the
+  // round before has exactly one game going nowhere, that game feeds that slot.
+  for (const r of rounds) {
+    if (!r.i) continue;
+    const open = r.games.flatMap((g) => ['away', 'home'].filter((sd) => !realTeam(g[sd]) && !g.from[sd]).map((sd) => ({ g, sd })));
+    const loose = rounds[r.i - 1].games.filter((g) => !g.next);
+    if (open.length === 1 && loose.length === 1) { open[0].g.from[open[0].sd] = loose[0].id; loose[0].next = { id: open[0].g.id, side: open[0].sd }; }
+  }
   // Order: the latest round with real matchups by date, then each round before it in the order of the games it feeds,
   // so a pair of games sits next to the game their winners meet in.
   let K = -1;

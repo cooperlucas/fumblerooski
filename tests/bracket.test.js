@@ -63,3 +63,16 @@ test('a reseeded round pulls the rounds before it into its own pairs', () => {
   assert.deepEqual(b.rounds[2].games.map((g) => g.id), ['q2', 'q1', 'q4', 'q3']);
   assert.deepEqual(tourneyById('d2').reseed, [3]);
 });
+
+test('the one open TBD slot takes the one game going nowhere', () => {
+  const tbd = { id: '-2', abbr: 'TBD', name: 'TBD' };
+  const R1F = 'FCS Championship - First Round', R2F = 'FCS Championship - Second Round';
+  const games = [
+    gm('a1', R1F, 'a', 'b', 10, 20), gm('a2', R1F, 'c', 'd', 7, 3), gm('a3', R1F, 'e', 'f', 7, 14),
+    gm('b1', R2F, 'b', 'x', null, null), gm('b2', R2F, 'c', 'y', null, null), { ...gm('b3', R2F, 'z', 'w', null, null), away: tbd },
+  ];
+  const b = buildBracket(tourneyById('fcs'), games);
+  const b3 = b.rounds[1].games.find((g) => g.id === 'b3');
+  assert.equal(b3.from.away, 'a3');
+  assert.deepEqual(b.rounds[0].games.find((g) => g.id === 'a3').next, { id: 'b3', side: 'away' });
+});
