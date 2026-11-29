@@ -915,6 +915,7 @@ button.pick.date { cursor: pointer; }
   .bkcell { flex: 1; position: relative; display: flex; flex-direction: column; justify-content: space-around; gap: 8px; padding: 4px 0; }
   .bkcell.pair::after { content: ""; position: absolute; right: -14px; top: 25%; bottom: 25%; width: 9px; border: 2px solid var(--line3); border-left: 0; border-radius: 0 8px 8px 0; }
   .bkcell .bkg { padding: 9px 11px; gap: 6px; }
+  .bkcell.feed::after { content: ""; position: absolute; right: -22px; top: 50%; width: 22px; border-top: 2px solid var(--line3); }
   .bkcell .bkt .nm { font-size: 13.5px; }
   .bkcell .bkm { padding-top: 5px; }
 }

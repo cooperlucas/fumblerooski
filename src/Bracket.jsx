@@ -25,7 +25,7 @@ export function TourneyBar({ games, style }) {
   return (
     <div className="tbars" style={style}>
       {ts.map((t) => (
-        <button key={t.id} className="tbar" onClick={() => go(`bracket/${t.id}`)}>
+        <button key={t.id} className="tbar" onClick={() => go(bracketHref(t))}>
           <Trophy /><b>{t.name}</b><span>Bracket ›</span>
         </button>
       ))}
@@ -38,12 +38,14 @@ export function GameBracketLink({ g }) {
   if (!t) return null;
   const r = t.rounds[Math.max(0, roundOf(t, g.note))];
   return (
-    <button className="tbar solo" onClick={() => go(`bracket/${t.id}`)}>
+    <button className="tbar solo" onClick={() => go(bracketHref(t))}>
       <Trophy /><b>{t.short} · {r}</b><span>View bracket ›</span>
     </button>
   );
 }
 
+// Brackets live on their league's page, on the Bracket tab, set to that tournament.
+export const bracketHref = (t) => `league/${t.lg}/bracket/${t.id}`;
 // For the Leagues tab and a league page: the tournaments that are on this time of year.
 export const liveTourneys = (lg) => TOURNEYS.filter((t) => (!lg || t.lg === lg) && tourneyInSeason(t));
 
@@ -125,7 +127,7 @@ export function BracketPage({ id, embedded }) {
             <div className="bkcolh">{r.name}</div>
             <div className="bkcells">
               {cellsOf(b, r).map((cell, k) => (
-                <div key={k} className={'bkcell' + (cell.length === 2 ? ' pair' : '')}>
+                <div key={k} className={'bkcell' + (cell.length === 2 ? ' pair' : cell.length === 1 && cell[0]?.next ? ' feed' : '')}>
                   {cell.map((g, j) => (g ? <BkGame key={g.id} g={g} b={b} path={path} follow={shownFollow} /> : <BkTbd key={'t' + j} />))}
                 </div>
               ))}
@@ -170,7 +172,7 @@ function BkGame({ g, b, path, follow, wide }) {
   const real = realTeam(g.away) || realTeam(g.home);
   const on = path.has(g.id), dim = follow && !on && b.rounds[g.round].games.some((x) => path.has(x.id));
   const label = pre ? (g.tbd ? fmtDate(g.date) : `${fmtDate(g.date)} · ${fmtTime(g.date)}`) : shortStatus(statusLabel(g));
-  const nx = wide ? nextLine(b, g) : '';
+  const nx = nextLine(b, g);
   const side = (tm) => {
     const ok = realTeam(tm);
     const lose = fin && w && w.id !== tm.id;

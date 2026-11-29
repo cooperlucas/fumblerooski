@@ -39,6 +39,7 @@ test('rounds link up, byes are marked, and pairs sit next to the game they feed'
   assert.equal(r2a.from.away, 'r1a');
   assert.equal(r2a.bye.home, true);
   assert.equal(nextLine(b, r2a), 'Next: vs Y');
+  assert.equal(nextLine(b, b.rounds[0].games.find((g) => g.id === 'r1a')), 'Then L 14-21 at X');
   assert.deepEqual([...pathOf(b, 'b')].sort(), ['r1a', 'r2a']);
   assert.equal(b.teams.find((x) => x.team.id === 'b').out, true);
   assert.equal(b.teams.find((x) => x.team.id === 'x').out, false);

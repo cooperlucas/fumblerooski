@@ -121,13 +121,17 @@ export function pathOf(b, teamId) {
   for (const r of b.rounds) for (const g of r.games) if (g.away.id === teamId || g.home.id === teamId) ids.add(g.id);
   return ids;
 }
-// Where a finished game's winner goes next, once that game is set: "Next: at UWW".
+// Where a finished game's winner goes next, once that game is set: "Next: at UWW", or how it went: "Then L 20-26 at NYCL".
 export function nextLine(b, g) {
   const w = winnerOf(g);
   if (!w || !g.next) return '';
   const n = b.rounds.flatMap((r) => r.games).find((x) => x.id === g.next.id);
-  if (!n || n.state === 'final') return '';
-  const opp = n.home.id === w.id ? n.away : n.home;
+  if (!n) return '';
+  const home = n.home.id === w.id, opp = home ? n.away : n.home;
   if (!realTeam(opp)) return '';
-  return `Next: ${n.home.id === w.id ? 'vs' : 'at'} ${opp.abbr || opp.name}`;
+  const where = `${home ? 'vs' : 'at'} ${opp.abbr || opp.name}`;
+  if (n.state !== 'final') return `Next: ${where}`;
+  // That next game is done too: say how it went, so the rounds still read as one path.
+  const nw = winnerOf(n), mine = home ? n.home.score : n.away.score, theirs = home ? n.away.score : n.home.score;
+  return `Then ${nw && nw.id === w.id ? 'W' : 'L'} ${mine}-${theirs} ${where}`;
 }
