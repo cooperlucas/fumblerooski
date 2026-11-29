@@ -896,6 +896,10 @@ button.pick.date { cursor: pointer; }
 .bkr .nm { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bkr .sc { font-stretch: 125%; font-size: 12.5px; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; }
 .bkr .trophy { color: var(--yellow); flex: none; }
+.bkr .pips { display: inline-flex; gap: 4px; flex: none; }
+.bkr .pips i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--line3); }
+.bkr .pips i.on { background: var(--yellow); border-color: var(--yellow); }
+.bkr.lose .pips i.on { background: var(--mute); border-color: var(--mute); }
 .bkr .sd { flex: none; min-width: 11px; margin-right: -3px; font-size: 10px; font-weight: 800; color: var(--mute); font-variant-numeric: tabular-nums; }
 .bkr.lose .nm, .bkr.lose .sc { color: var(--mute); font-weight: 600; }
 .bkr.me .nm { color: var(--yellow); }

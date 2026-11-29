@@ -220,7 +220,11 @@ function Match({ g, x, y, w, label, on, follow, champ }) {
         {ok && tm.seed ? <b className="sd">{tm.seed}</b> : null}
         <span className="nm">{ok ? tm.name : 'TBD'}</span>
         {champ && champ.id === tm.id ? <Trophy size={12} /> : null}
-        <span className="sc">{pre || !ok ? '' : tm.score}</span>
+        {g.series && ok ? (
+          <span className="pips" aria-label={`${tm.score} ${+tm.score === 1 ? 'win' : 'wins'} in the series`}>
+            {Array.from({ length: Math.ceil(g.series.bestOf / 2) }, (_, k) => <i key={k} className={k < +tm.score ? 'on' : undefined} />)}
+          </span>
+        ) : <span className="sc">{pre || !ok ? '' : tm.score}</span>}
       </span>
     );
   };
