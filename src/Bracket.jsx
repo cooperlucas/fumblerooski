@@ -195,7 +195,6 @@ function Match({ g, x, y, w, label, on, follow, champ }) {
   if (!g || (!realTeam(g.away) && !realTeam(g.home))) {
     return (
       <div className="bkm tbd" style={style} aria-label="Matchup not set yet">
-        {g && g.state === 'pre' && !g.tbd ? <span className="bkl">{wkDay(g.date).replace(/^\w+, /, '')} · {fmtTime(g.date)}</span> : null}
         <span className="bkr"><span className="nm">TBD</span></span><span className="bkr"><span className="nm">TBD</span></span>
       </div>
     );
