@@ -52,3 +52,14 @@ test('TBD teams are not linked across rounds', () => {
   const s1 = b.rounds[3].games[0];
   assert.deepEqual(s1.from, { away: null, home: null });
 });
+
+test('a reseeded round pulls the rounds before it into its own pairs', () => {
+  const QF = 'Division II Championship - Quarterfinals', SF = 'Division II Championship - Semifinals';
+  const games = [
+    gm('q1', QF, 'a', 'b', 1, 2), gm('q2', QF, 'c', 'd', 2, 1), gm('q3', QF, 'e', 'f', 1, 2), gm('q4', QF, 'g', 'h', 2, 1),
+    gm('s1', SF, 'c', 'b', null, null, '2026-12-12T17:00Z'), gm('s2', SF, 'g', 'f', null, null, '2026-12-12T20:00Z'), // 1 v 2 and 3 v 4 were not paired
+  ];
+  const b = buildBracket(tourneyById('d2'), games);
+  assert.deepEqual(b.rounds[2].games.map((g) => g.id), ['q2', 'q1', 'q4', 'q3']);
+  assert.deepEqual(tourneyById('d2').reseed, [3]);
+});

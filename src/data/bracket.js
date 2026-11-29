@@ -2,6 +2,7 @@
 // ("Division III Championship - Second Round"). Group the games by round, then link each game to the earlier games its two
 // teams came from. The only thing written by hand is each tournament's list of rounds (so rounds not played yet still show).
 
+// reseed: rounds whose matchups are redrawn rather than following the bracket, so nothing is drawn into them until set.
 // lg: league. div: the college division whose scoreboard holds the games. weeks: [seasontype, week] pairs to read.
 // on: [month, day] to [month, day] (months 1-12) when the tournament shows up in lists; it can wrap past New Year.
 const FB_WEEKS = [[2, 12], [2, 13], [2, 14], [2, 15], [2, 16], [2, 17], [3, 1]];
@@ -14,6 +15,7 @@ export const TOURNEYS = [
     weeks: FB_WEEKS, on: [[11, 20], [1, 20]] },
   { id: 'd2', lg: 'cfb', div: 'd2', group: '57', name: 'D-II Playoffs', short: 'D-II',
     match: /^(NCAA\s+)?Division\s+II\s+(Football\s+)?Championship/i, rounds: ['First Round', 'Second Round', 'Quarterfinals', 'Semifinals', 'Championship'], slots: [16, 8, 4, 2, 1],
+    reseed: [3], // the committee reseeds the four quarterfinal winners for the semifinals
     weeks: FB_WEEKS, on: [[11, 15], [12, 31]] },
   { id: 'd3', lg: 'cfb', div: 'd3', group: '58', name: 'D-III Playoffs', short: 'D-III',
     match: /^(NCAA\s+)?Division\s+III\s+(Football\s+)?Championship/i, rounds: ['First Round', 'Second Round', 'Third Round', 'Quarterfinals', 'Semifinals', 'Stagg Bowl'], slots: [8, 16, 8, 4, 2, 1],

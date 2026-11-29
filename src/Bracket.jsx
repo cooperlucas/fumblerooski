@@ -103,7 +103,7 @@ export function layoutTree(b, d) {
     const x2 = col.x;
     const feeders = it.g ? ['away', 'home'].map((sd) => it.g.from[sd]).filter(Boolean).map((id) => ({ id, ...where.get(id) })).filter((f) => f.col != null) : [];
     if (feeders.length) feeders.forEach((f) => lines.push({ x1: cols[f.col].x + d.colW, y1: f.c, x2, y2: it.c, from: f.id, to: it.g.id }));
-    else if (i > base) [cols[i - 1].items[2 * k], cols[i - 1].items[2 * k + 1]].filter(Boolean).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: it.c, from: p.g?.id, to: it.g?.id }));
+    else if (i > base && !(b.t.reseed || []).includes(i)) [cols[i - 1].items[2 * k], cols[i - 1].items[2 * k + 1]].filter(Boolean).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: it.c, from: p.g?.id, to: it.g?.id }));
   }));
   const height = Math.max(...cols.flatMap((c) => c.items.map((x) => x.c + boxH / 2))) + 16;
   return { cols, lines, width: cols[cols.length - 1].x + d.colW + d.pad, height, boxH };
@@ -169,7 +169,7 @@ export function BracketPage({ id, embedded }) {
             return (
               <div key={i} className="bkch" style={{ left: c.x, width: d.colW }}>
                 {i === last ? (t.rounds[last].toUpperCase()) : c.r.name.toUpperCase()}
-                {st === 'final' ? <i>FINAL</i> : st === 'live' ? <i className="lv">LIVE</i> : st === 'pre' ? <i className="up">{dayOf(c.r.games[0].date)}</i> : null}
+                {st === 'tbd' && (t.reseed || []).includes(i) ? <i>RESEEDED</i> : st === 'final' ? <i>FINAL</i> : st === 'live' ? <i className="lv">LIVE</i> : st === 'pre' ? <i className="up">{dayOf(c.r.games[0].date)}</i> : null}
               </div>
             );
           })}
