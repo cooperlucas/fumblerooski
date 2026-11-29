@@ -506,8 +506,8 @@ test('refresh timing: games are checked often around their start time', async ()
   assert.equal(preRefresh({ date: at(30) }), 60000);
   assert.equal(preRefresh({ date: at(300) }), 300000);
   assert.equal(preRefresh({ date: at(5), tbd: true }), 300000);
-  assert.equal(boardRefresh({ games: [{ state: 'pre', date: at(3) }, { state: 'final' }] }), 20000);
-  assert.equal(boardRefresh({ games: [{ state: 'live' }, { state: 'pre', date: at(300) }] }), 30000);
+  assert.equal(boardRefresh({ games: [{ state: 'pre', date: at(3) }, { state: 'final' }] }), 15000);
+  assert.equal(boardRefresh({ games: [{ state: 'live' }, { state: 'pre', date: at(300) }] }), 15000);
   assert.equal(gameRefresh({ state: 'final' }), 0);
   assert.equal(gameRefresh({ state: 'live' }), 10000);
 });
