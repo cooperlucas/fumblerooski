@@ -579,6 +579,13 @@ function SwipeRow({ id, open, setOpen, on, label, sub, action, children }) {
   );
 }
 
+// Leagues whose feed still says "Regular Season" months after they've wrapped. Months are 1-12, start to end inclusive (wraps the new year).
+const OFFSEASON = { mlb: [11, 2], wnba: [11, 4], nfl: [3, 8], cfb: [2, 7], nba: [7, 9], nhl: [7, 9], mls: [12, 1] };
+const inOffseason = (lg, d = new Date()) => {
+  const r = OFFSEASON[lg]; if (!r) return false;
+  const m = d.getMonth() + 1; return r[0] <= r[1] ? m >= r[0] && m <= r[1] : m >= r[0] || m <= r[1];
+};
+
 function Leagues() {
   const q = useDay(0);
   const count = (id) => (q.data?.games || []).filter((g) => g.lg === id).length;
@@ -594,7 +601,7 @@ function Leagues() {
             <SwipeRow key={l.id} id={l.id} open={swiped} setOpen={setSwiped} on={on} label={on ? 'Hide' : 'Show'} sub={on ? 'from Scores' : 'on Scores'} action={() => toggleLeague(l.id)}>
             <button className="lrow" onClick={() => go(`league/${l.id}`)}>
               <span className="blob" aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 12, background: l.color, color: '#0C1124', overflow: 'hidden', fontStretch: l.short.length > 4 ? '100%' : undefined, fontSize: l.short.length > 4 ? 9 : l.short.length > 3 ? 10 : 11 }}>{l.short}</span>
-              <span className="nm">{l.name}<span className="sub">{n ? `${n} ${n === 1 ? 'game' : 'games'} today` : season || 'No games today'}</span></span>
+              <span className="nm">{l.name}<span className="sub">{n ? `${n} ${n === 1 ? 'game' : 'games'} today` : inOffseason(l.id) && (!season || season === 'Regular Season') ? 'Off season' : season || 'No games today'}</span></span>
               {/* Hidden on Scores: a tiny crossed-out eye. Tap it to show the league on Scores again. */}
               {isLeagueOn(l.id, prefs) ? null : (
                 <span className="lhid" role="button" tabIndex={0} aria-label={`${l.name} is hidden on Scores. Show it`} title="Hidden on Scores. Tap to show"
