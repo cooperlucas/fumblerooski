@@ -25,3 +25,23 @@ if (typeof document !== 'undefined') {
   vv?.addEventListener('resize', () => { if (!typing() && vv.height >= window.innerHeight - 40) settle(); });
   vv?.addEventListener('scroll', () => { if (!typing() && vv.scale <= 1.01 && vv.offsetTop > 1) settle(); });
 }
+
+// Backstop: if iOS still leaves the visible screen shifted below the layout (the tab bar parked mid-screen, as after waking the
+// app or closing a picker), carry the bar down to the bottom of what's actually visible, every frame it's off, until it settles.
+if (typeof document !== 'undefined' && vv) {
+  let raf = 0;
+  const pin = () => {
+    raf = 0;
+    const dock = document.querySelector('.dock');
+    if (!dock) return;
+    const off = typing() || vv.scale > 1.01 ? 0 : Math.round(vv.offsetTop + vv.height - window.innerHeight);
+    const d = off > 1 && off < 800 ? off : 0;
+    dock.style.transform = d ? `translateY(${d}px)` : '';
+  };
+  const queue = () => { if (!raf) raf = requestAnimationFrame(pin); };
+  vv.addEventListener('resize', queue); vv.addEventListener('scroll', queue); window.addEventListener('scroll', queue, { passive: true });
+  // Coming back to the app (from a Live Activity, another app, the lock screen) is another time iOS can come back shifted.
+  const back = () => { settle(); queue(); setTimeout(queue, 300); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') back(); });
+  window.addEventListener('pageshow', back); window.addEventListener('focus', back); window.addEventListener('orientationchange', back);
+}
