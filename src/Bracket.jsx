@@ -72,7 +72,7 @@ export function layoutTree(b, d) {
   let base = 0; S.forEach((s, i) => { if (s === most) base = i; });
   const cols = b.rounds.map((r, i) => ({ r, x: d.pad + i * (d.colW + d.gapX), items: [] }));
   const where = new Map(); // game id -> { c, col }
-  const place = (i, g, c) => { cols[i].items.push({ g, c }); if (g) where.set(g.id, { c, col: i }); };
+  const place = (i, g, c0) => { const c = Math.round(c0); cols[i].items.push({ g, c }); if (g) where.set(g.id, { c, col: i }); }; // whole pixels: crisp lines
   // the spine
   for (let k = 0; k < S[base]; k++) place(base, b.rounds[base].games[k] || null, top + d.label + k * d.pitch + boxH / 2);
   // earlier rounds, level with the game they feed
@@ -183,8 +183,9 @@ export function BracketPage({ id, embedded }) {
           <svg className="bklines" width={L.width} height={L.height} style={{ top: 30 }} aria-hidden="true">
             {L.lines.map((ln, k) => {
               const on = ln.from && ln.to && path.has(ln.from) && path.has(ln.to);
-              const mx = ln.x1 + (ln.x2 - ln.x1) / 2;
-              return <path key={k} d={`M${ln.x1} ${ln.y1} H${mx} V${ln.y2} H${ln.x2}`} className={on ? 'on' : undefined} />;
+              // Each line runs through the middle of the 1px divider between a box's two rows (see Match's top).
+              const mx = Math.round(ln.x1 + (ln.x2 - ln.x1) / 2) + 0.5;
+              return <path key={k} d={`M${ln.x1} ${ln.y1 + 0.5} H${mx} V${ln.y2 + 0.5} H${ln.x2}`} className={on ? 'on' : undefined} />;
             })}
           </svg>
           {t.seeded ? (() => {
@@ -194,7 +195,7 @@ export function BracketPage({ id, embedded }) {
             return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it ? <div key={grp} className="bkgrp" style={{ left: L.cols[sp].x, top: 30 + it.c - L.boxH / 2 - d.label - 2 }}>{grp}</div> : null; });
           })() : null}
           {L.cols.map((c, i) => c.items.map((it, k) => (
-            <Match key={i + ':' + k} g={it.g} adv={it.adv} x={c.x} y={30 + it.c - L.boxH / 2} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
+            <Match key={i + ':' + k} g={it.g} adv={it.adv} x={c.x} y={30 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
           )))}
         </div>
       </div>

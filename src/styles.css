@@ -887,11 +887,11 @@ button.pick.date { cursor: pointer; }
 .bklines { position: absolute; left: 0; pointer-events: none; }
 .bklines path { fill: none; stroke: var(--line3); stroke-width: 1; }
 .bklines path.on { stroke: var(--yellow); stroke-width: 1.6; }
-.bkm { position: absolute; display: flex; flex-direction: column; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); text-align: left; }
+.bkm { position: absolute; box-sizing: content-box; display: flex; flex-direction: column; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); text-align: left; }
 .bkm.on { border-color: var(--yellow); }
 .bkm.live { border-color: var(--pink); }
 .bkm.tbd { background: transparent; border-style: dashed; border-color: var(--line3); }
-.bkr { position: relative; display: flex; align-items: center; gap: 8px; height: var(--rh); padding: 0 8px 0 12px; min-width: 0; }
+.bkr { position: relative; box-sizing: content-box; flex: none; display: flex; align-items: center; gap: 8px; height: var(--rh); padding: 0 8px 0 12px; min-width: 0; }
 .bkr + .bkr { border-top: 1px solid var(--line); }
 .bkr > i { position: absolute; left: 3px; top: 4px; bottom: 4px; width: 3px; border-radius: 2px; }
 .bkr .nm { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
