@@ -169,6 +169,7 @@ export function BracketPage({ id, embedded }) {
             return (
               <div key={i} className="bkch" style={{ left: c.x, width: d.colW }}>
                 {i === last ? (t.rounds[last].toUpperCase()) : c.r.name.toUpperCase()}
+                {t.series?.[i] ? <span className="bo">Best of {t.series[i]}</span> : null}
                 {st === 'tbd' && (t.reseed || []).includes(i) ? <i>RESEEDED</i> : st === 'final' ? <i>FINAL</i> : st === 'live' ? <i className="lv">LIVE</i> : st === 'pre' ? <i className="up">{dayOf(c.r.games[0].date)}</i> : null}
               </div>
             );
