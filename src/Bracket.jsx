@@ -56,6 +56,17 @@ export const liveTourneys = (lg) => TOURNEYS.filter((t) => (!lg || t.lg === lg) 
 const SHORT = { 'first round': 'R1', 'second round': 'R2', 'third round': 'R3', quarterfinals: 'QF', semifinals: 'SF', 'wild card': 'WC', 'round one': 'R1', 'conf. semifinals': 'Semis', 'conf. finals': 'Conf' };
 const railName = (name, last) => (last ? (name.length <= 8 ? name : 'Final') : SHORT[name.toLowerCase()] || name);
 const dayOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }).toUpperCase(); };
+const dayKey = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+// The days a round is played on (games not played yet). One day: the header carries the date. Several: a range there,
+// and each game says its own day.
+const roundDays = (r) => [...new Set(r.games.filter((g) => g.state !== 'final' && !g.series).map((g) => dayKey(g.date)).filter(Boolean))];
+const span = (r) => {
+  const ds = r.games.filter((g) => g.state !== 'final').map((g) => new Date(g.date)).filter((d) => !isNaN(d)).sort((a, b) => a - b);
+  if (!ds.length) return '';
+  const a = ds[0], z = ds[ds.length - 1];
+  if (dayKey(a) === dayKey(z)) return dayOf(a);
+  return a.getMonth() === z.getMonth() ? `${dayOf(a)}–${z.getDate()}` : `${dayOf(a)}–${dayOf(z)}`;
+};
 const wkDay = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase(); };
 
 function useWide() {
@@ -183,7 +194,7 @@ export function BracketPage({ id, embedded }) {
               <div key={i} className="bkch" style={{ left: c.x, width: d.colW }}>
                 {i === last ? (t.rounds[last].toUpperCase()) : c.r.name.toUpperCase()}
                 {t.series?.[i] ? <span className="bo">Best of {t.series[i]}</span> : null}
-                {st === 'tbd' && (t.reseed || []).includes(i) ? <i>RESEEDED</i> : st === 'final' ? <i>FINAL</i> : st === 'live' ? <i className="lv">LIVE</i> : st === 'pre' ? <i className="up">{dayOf(c.r.games[0].date)}</i> : null}
+                {st === 'tbd' && (t.reseed || []).includes(i) ? <i>RESEEDED</i> : st === 'final' ? <i>FINAL</i> : st === 'live' ? <i className="lv">LIVE</i> : st === 'pre' ? <i className="up">{span(c.r)}</i> : null}
               </div>
             );
           })}
@@ -206,7 +217,7 @@ export function BracketPage({ id, embedded }) {
             return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it ? <div key={grp} className="bkgrp" style={{ left: L.cols[sp].x, top: Y0 + it.c - L.boxH / 2 - d.label - 2 }}>{grp}</div> : null; });
           })() : null}
           {L.cols.map((c, i) => c.items.map((it, k) => (
-            <Match key={i + ':' + k} g={it.g} adv={it.adv} x={c.x} y={Y0 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
+            <Match key={i + ':' + k} g={it.g} adv={it.adv} multi={roundDays(c.r).length > 1} x={c.x} y={Y0 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
           )))}
         </div>
       </div>
@@ -230,7 +241,7 @@ function FitName({ children, className = 'nm' }) {
   return <span ref={ref} className={className} style={fs ? { fontSize: fs } : undefined}>{children}</span>;
 }
 
-function Match({ g, adv, x, y, w, label, on, follow, champ }) {
+function Match({ g, adv, multi, x, y, w, label, on, follow, champ }) {
   const style = { left: x, top: y, width: w };
   if (!g || (!realTeam(g.away) && !realTeam(g.home))) {
     const row = (tm) => (tm ? (
@@ -252,7 +263,11 @@ function Match({ g, adv, x, y, w, label, on, follow, champ }) {
   const nextNo = g.series ? g.series.games.filter((x) => x.state === 'final').length + 1 : 0;
   const liveG = g.series ? g.series.games.find((x) => x.state === 'live') : null;
   const lab = g.state === 'live' ? (g.series ? `G${nextNo} · ` : '') + shortStatus(statusLabel(g)) + (liveG ? ` · ${liveG.away.abbr} ${liveG.away.score}-${liveG.home.score} ${liveG.home.abbr}` : '')
-    : g.state === 'pre' || g.state === 'off' ? (g.series ? `G${nextNo} · ${dayOf(g.date)} · ` : '') + (g.tbd ? wkDay(g.date) : fmtTime(g.date)) : '';
+    : g.state === 'pre' || g.state === 'off'
+      ? (g.series ? `G${nextNo} · ${dayOf(g.date)} · ` + (g.tbd ? '' : fmtTime(g.date))
+        : multi ? `${new Date(g.date).toLocaleDateString([], { weekday: 'short' })}${g.tbd ? '' : ' ' + fmtTime(g.date)}` // the header has the range
+        : g.tbd ? '' : fmtTime(g.date)) // one day: the header has the date
+      : '';
   const row = (tm) => {
     const ok = realTeam(tm), lose = w0 && w0.id !== tm.id;
     return (
