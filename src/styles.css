@@ -882,6 +882,7 @@ button.pick.date { cursor: pointer; }
 .bkch i { font-style: normal; margin-left: 6px; color: var(--dim); }
 .bkch i.up { color: var(--teal); }
 .bkch i.lv { color: var(--pink); }
+.bkgrp { position: absolute; font-size: 9.5px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: var(--yellow); }
 .bklines { position: absolute; left: 0; pointer-events: none; }
 .bklines path { fill: none; stroke: var(--line3); stroke-width: 1; }
 .bklines path.on { stroke: var(--yellow); stroke-width: 1.6; }

@@ -430,10 +430,54 @@ export async function getScoreboard(lg, day, week, div) {
   };
 }
 
+// A pro tournament played on scattered days (MLS): read each playoff day once (finished days are kept), tag each game with
+// its round from the feed's season label, and seed teams from the conference standings.
+const bracketDays = new Map(); // 'lg:YYYYMMDD' -> { at, games }
+async function dayBracket(t) {
+  const now = new Date(), y = now.getFullYear() - (now.getMonth() < 6 ? 1 : 0);
+  const from = `${y}${String(t.on[0][0]).padStart(2, '0')}${String(t.on[0][1]).padStart(2, '0')}`;
+  const today = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  let days = [];
+  try { days = (await gameDays(t.lg)).map((d) => d.replace(/-/g, '')).filter((d) => d >= from); } catch { /* today only */ }
+  if (!days.includes(today)) days.push(today);
+  const L = LEAGUE[t.lg];
+  const read = async (d) => {
+    const k = `${t.lg}:${d}`, hit = bracketDays.get(k);
+    const settled = d < today && hit && hit.games.every((g) => g.state !== 'live');
+    if (hit && (settled || Date.now() - hit.at < 20000)) return hit.games;
+    const data = await get(url(SITE, t.lg, '/scoreboard', { ...(L.params || {}), dates: d }));
+    const games = (data.events || []).map((e) => {
+      const g = normEvent(e, t.lg);
+      const label = String(e.season?.slug || '').replace(/-{2,}/g, ' - ').replace(/-/g, ' ');
+      return { ...g, seriesNote: g.note, note: label };
+    }).filter((g) => g.id && t.match.test(g.note));
+    bracketDays.set(k, { at: Date.now(), games });
+    return games;
+  };
+  const res = await Promise.allSettled(days.map(read));
+  if (res.every((r) => r.status === 'rejected')) throw res[0].reason;
+  const games = res.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+  // Seeds: each team's place in its conference table, among the conferences named in t.seeded.
+  const seeds = {};
+  try {
+    const st = await get(url(V2, t.lg, '/standings'));
+    for (const c of st.children || []) {
+      const grp = t.seeded.find((x) => new RegExp(x, 'i').test(c.name || ''));
+      if (!grp) continue;
+      for (const e of c.standings?.entries || []) {
+        const n = Number((e.stats || []).find((x) => x.name === 'playoffSeed' || x.name === 'rank')?.value);
+        if (e.team?.abbreviation && n) seeds[e.team.abbreviation] = { seed: n, group: grp };
+      }
+    }
+  } catch { /* no seeds: the bracket still links by team */ }
+  return buildBracket(t, games, { seeds });
+}
+
 // A tournament's games, read week by week from its division's scoreboard, then built into a bracket (see bracket.js).
 export async function getBracket(id) {
   const t = tourneyById(id);
   if (!t) throw new FeedError('No such tournament.', 404);
+  if (t.fetch === 'days') return dayBracket(t);
   const res = await Promise.allSettled(t.weeks.map(([type, week]) => get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), groups: t.group, seasontype: String(type), week: String(week), limit: '300' }))));
   if (res.every((r) => r.status === 'rejected')) throw res[0].reason;
   const games = res.flatMap((r) => (r.status === 'fulfilled' ? r.value.events || [] : [])).map((e) => normEvent(e, t.lg)).filter((g) => g.id);

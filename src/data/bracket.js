@@ -26,6 +26,12 @@ export const TOURNEYS = [
     match: /^(NCAA\s+)?Division\s+III\s+(Football\s+)?Championship/i, rounds: ['First Round', 'Second Round', 'Third Round', 'Quarterfinals', 'Semifinals', 'Stagg Bowl'], slots: [8, 16, 8, 4, 2, 1],
     weeks: FB_WEEKS, on: [[11, 15], [12, 31]],
     years: { 2026: { order: ['UWW', 'MHB', 'DPU', 'STJM', 'WCIL', 'CNU', 'LINF', 'WTBG', 'NYCL', 'MMA', 'SPR', 'ENDC', 'BW', 'UTIC', 'UWP', 'HSU'] } } },
+  // MLS Cup Playoffs: a wild card per conference, a best-of-3 Round One, then single games. Seeds come from the conference
+  // standings and the bracket is the standard seeded one, so nothing is entered by hand.
+  { id: 'mls', lg: 'mls', name: 'MLS Cup Playoffs', short: 'MLS', fetch: 'days', seeded: ['Eastern', 'Western'],
+    match: /conference playoffs|mls cup/i, rounds: ['Wild Card', 'Round One', 'Conf. Semifinals', 'Conf. Finals', 'MLS Cup'], slots: [2, 8, 4, 2, 1],
+    series: { 1: 3 }, on: [[11, 9], [12, 31]],
+    roundOf: (n) => (/wild card/i.test(n) ? 0 : /round one/i.test(n) ? 1 : /semifinal/i.test(n) ? 2 : /conference.*final/i.test(n) ? 3 : /mls cup/i.test(n) ? 4 : -1) },
 ];
 export const tourneyById = (id) => TOURNEYS.find((t) => t.id === id) || null;
 
@@ -34,6 +40,7 @@ export const tourneyById = (id) => TOURNEYS.find((t) => t.id === id) || null;
 const ANY_NCAA = /^(NCAA\s+)?(FCS|Division\s+I{1,3})\s+(Football\s+)?Championship/i;
 export function roundOf(t, note) {
   const n = String(note || '').trim();
+  if (t.roundOf) return t.match.test(n) ? t.roundOf(n) : -1;
   if (!t.match.test(n) && !(t.id !== 'cfp' && ANY_NCAA.test(n))) return -1;
   const r = n.replace(t.match, '').replace(ANY_NCAA, '').toLowerCase();
   const last = t.rounds.length - 1;
@@ -55,6 +62,31 @@ export function tourneyInSeason(t, now = new Date()) {
   return a <= b ? x >= a && x <= b : x >= a || x <= b;
 }
 
+// Seed order down a standard bracket of n slots: 8 -> [1, 8, 4, 5, 2, 7, 3, 6].
+export function seedOrder(n) {
+  let o = [1];
+  while (o.length < n) { const m = o.length * 2 + 1; o = o.flatMap((x) => [x, m - x]); }
+  return o;
+}
+// A best-of series as one bracket box: wins as the score, live while a game is on, final once someone clinches.
+function asSeries(games, bestOf) {
+  // (A game the series no longer needs can come through as "final" 0-0 with no winner: leave it out.)
+  const list = [...games].filter((g) => !(g.state === 'final' && !winnerOf(g) && +g.away.score === 0 && +g.home.score === 0 && Date.parse(g.date) > Date.now() - 3 * 3600000))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  if (!list.length) list.push(...games);
+  const g0 = list[0], need = Math.ceil(bestOf / 2);
+  const wins = new Map([[g0.away.id, 0], [g0.home.id, 0]]);
+  for (const g of list) { const w = winnerOf(g); if (w && wins.has(w.id)) wins.set(w.id, wins.get(w.id) + 1); }
+  const done = [...wins.values()].some((n) => n >= need);
+  const live = list.find((g) => g.state === 'live');
+  const next = list.find((g) => g.state === 'pre');
+  const side = (t) => ({ ...t, score: String(wins.get(t.id)), winner: wins.get(t.id) >= need });
+  // The first game's host is the higher seed (it hosts game 1 and a game 3): keep it as home.
+  return { ...g0, id: 's' + g0.id, series: { bestOf, games: list.filter((g) => !(done && g.state === 'pre')) },
+    state: done ? 'final' : live ? 'live' : 'pre', statusText: live ? live.statusText : g0.statusText,
+    date: (live || next || list[list.length - 1]).date, open: (live || next || list[list.length - 1]).id,
+    away: side(g0.away), home: side(g0.home), tbd: false };
+}
 export const realTeam = (t) => !!(t && t.id && !/^(tbd|tba)$/i.test(String(t.abbr || '').trim()) && !/\b(tbd|tba)\b|winner of|loser of/i.test(String(t.name || '')));
 export const winnerOf = (g) => {
   if (!g || g.state !== 'final') return null;
@@ -65,7 +97,7 @@ export const winnerOf = (g) => {
 
 // games: normalized scoreboard games (any order, duplicates fine). Returns rounds in bracket order, with links:
 // game.from = { away, home } (the earlier game each team came from, by id, or null), game.next = { id, side }.
-export function buildBracket(t, games) {
+export function buildBracket(t, games, extra) {
   const rounds = t.rounds.map((name, i) => ({ name, i, slots: t.slots?.[i] || 0, games: [] }));
   const seen = new Set();
   for (const g of games) {
@@ -74,6 +106,11 @@ export function buildBracket(t, games) {
     if (r < 0 || !rounds[r]) continue;
     seen.add(g.id);
     rounds[r].games.push({ ...g, round: r, from: { away: null, home: null }, next: null, bye: { away: false, home: false } });
+  }
+  for (const [ri, bestOf] of Object.entries(t.series || {})) {
+    const r = rounds[ri], by = new Map();
+    for (const g of r.games) { const k = [g.away.id, g.home.id].sort().join(':'); if (!by.has(k)) by.set(k, []); by.get(k).push(g); }
+    r.games = [...by.values()].map((gs) => ({ ...asSeries(gs, bestOf), round: r.i, from: { away: null, home: null }, next: null, bye: { away: false, home: false } }));
   }
   const byId = new Map(rounds.flatMap((r) => r.games.map((g) => [g.id, g])));
   const byDate = (a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id));
@@ -101,7 +138,16 @@ export function buildBracket(t, games) {
   // The NCAA's bracket for this season, when we have it: seeds, and the true order of the widest round.
   const first = rounds.flatMap((r) => r.games).map((g) => new Date(g.date)).filter((d) => !isNaN(d)).sort((a, b) => a - b)[0];
   const season = first ? first.getFullYear() - (first.getMonth() < 6 ? 1 : 0) : null;
-  const key = t.years?.[season] || null;
+  let key = t.years?.[season] || null;
+  if (t.seeded && extra?.seeds) {
+    // Standard seeded bracket per group (conference): the widest round's games in seed order, group after group.
+    const S0 = rounds.map((r) => Math.max(r.slots, r.games.length)); let sp = 0; S0.forEach((n, i) => { if (n === Math.max(...S0)) sp = i; });
+    const per = Math.max(1, Math.round(S0[sp] / t.seeded.length));
+    const tops = seedOrder(per * 2).filter((_, k) => k % 2 === 0); // the higher seed of each pair, top to bottom
+    const order = [];
+    for (const grp of t.seeded) for (const sd of tops) { const hit = Object.entries(extra.seeds).find(([, v]) => v.group === grp && v.seed === sd); if (hit) order.push(hit[0]); }
+    key = { order, seeds: Object.fromEntries(Object.entries(extra.seeds).map(([a, v]) => [a, v.seed])) };
+  }
   if (key?.seeds) for (const r of rounds) for (const g of r.games) for (const tm of [g.away, g.home]) if (!tm.seed && key.seeds[tm.abbr]) tm.seed = key.seeds[tm.abbr];
   const S = rounds.map((r) => Math.max(r.slots, r.games.length));
   let spine = 0; S.forEach((n, i) => { if (n === Math.max(...S)) spine = i; });

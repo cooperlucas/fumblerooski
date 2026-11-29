@@ -51,8 +51,8 @@ export const liveTourneys = (lg) => TOURNEYS.filter((t) => (!lg || t.lg === lg) 
 
 
 /* ---------- the bracket page ---------- */
-const SHORT = { 'first round': 'R1', 'second round': 'R2', 'third round': 'R3', quarterfinals: 'QF', semifinals: 'SF' };
-const railName = (name, last) => (last ? 'Final' : SHORT[name.toLowerCase()] || name);
+const SHORT = { 'first round': 'R1', 'second round': 'R2', 'third round': 'R3', quarterfinals: 'QF', semifinals: 'SF', 'wild card': 'WC', 'round one': 'R1', 'conf. semifinals': 'Semis', 'conf. finals': 'Conf' };
+const railName = (name, last) => (last ? (name.length <= 8 ? name : 'Final') : SHORT[name.toLowerCase()] || name);
 const dayOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }).toUpperCase(); };
 const wkDay = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase(); };
 
@@ -180,6 +180,12 @@ export function BracketPage({ id, embedded }) {
               return <path key={k} d={`M${ln.x1} ${ln.y1} H${mx} V${ln.y2} H${ln.x2}`} className={on ? 'on' : undefined} />;
             })}
           </svg>
+          {t.seeded ? (() => {
+            // Conference labels at the top of each group in the widest round.
+            const S = b.rounds.map((r) => Math.max(r.slots, r.games.length)); let sp = 0; S.forEach((n, i) => { if (n === Math.max(...S)) sp = i; });
+            const per = S[sp] / t.seeded.length;
+            return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it ? <div key={grp} className="bkgrp" style={{ left: L.cols[sp].x, top: 30 + it.c - L.boxH / 2 - d.label - 2 }}>{grp}</div> : null; });
+          })() : null}
           {L.cols.map((c, i) => c.items.map((it, k) => (
             <Match key={i + ':' + k} g={it.g} x={c.x} y={30 + it.c - L.boxH / 2} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
           )))}
@@ -199,8 +205,13 @@ function Match({ g, x, y, w, label, on, follow, champ }) {
       </div>
     );
   }
-  const w0 = winnerOf(g), pre = g.state === 'pre' || g.state === 'off';
-  const lab = g.state === 'live' ? shortStatus(statusLabel(g)) : pre ? (g.tbd ? wkDay(g.date) : fmtTime(g.date)) : '';
+  const w0 = g.series ? [g.away, g.home].find((x) => x.winner) || null : winnerOf(g);
+  // A series shows games won; between games it says which game is next and when.
+  const pre = (g.state === 'pre' || g.state === 'off') && !(g.series && (+g.away.score || +g.home.score));
+  const nextNo = g.series ? g.series.games.filter((x) => x.state === 'final').length + 1 : 0;
+  const liveG = g.series ? g.series.games.find((x) => x.state === 'live') : null;
+  const lab = g.state === 'live' ? (g.series ? `G${nextNo} · ` : '') + shortStatus(statusLabel(g)) + (liveG ? ` · ${liveG.away.abbr} ${liveG.away.score}-${liveG.home.score} ${liveG.home.abbr}` : '')
+    : g.state === 'pre' || g.state === 'off' ? (g.series ? `G${nextNo} · ${dayOf(g.date)} · ` : '') + (g.tbd ? wkDay(g.date) : fmtTime(g.date)) : '';
   const row = (tm) => {
     const ok = realTeam(tm), lose = w0 && w0.id !== tm.id;
     return (
@@ -214,7 +225,7 @@ function Match({ g, x, y, w, label, on, follow, champ }) {
     );
   };
   return (
-    <button className={'bkm' + (on ? ' on' : '') + (g.state === 'live' ? ' live' : '')} style={style} onClick={() => go(`game/${g.lg}/${g.id}`)}
+    <button className={'bkm' + (on ? ' on' : '') + (g.state === 'live' ? ' live' : '')} style={style} onClick={() => go(`game/${g.lg}/${g.open || g.id}`)}
       aria-label={`${g.away.name} ${pre ? 'at' : g.away.score + ','} ${g.home.name}${pre ? '' : ' ' + g.home.score}`}>
       {lab ? <span className={'bkl' + (g.state === 'live' ? ' lv' : '')}>{g.state === 'live' ? <span className="dot" aria-hidden="true" /> : null}{lab}</span> : null}
       {row(g.away)}{row(g.home)}
