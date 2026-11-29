@@ -94,6 +94,12 @@ export function layoutTree(b, d) {
       const pc = [prev[2 * k], prev[2 * k + 1]].filter(Boolean).map((x) => x.c);
       const c = fc.length === 2 ? (fc[0] + fc[1]) / 2 : pc.length ? pc.reduce((a, x) => a + x, 0) / pc.length : fc[0] ?? top + d.label + k * d.pitch + boxH / 2;
       place(i, g, c);
+      // A slot whose game isn't set yet still takes the winners already through: whoever won the two games feeding it.
+      if ((!g || (!realTeam(g.away) && !realTeam(g.home))) && !(b.t.reseed || []).includes(i)) {
+        const it = cols[i].items[cols[i].items.length - 1];
+        const w = [prev[2 * k], prev[2 * k + 1]].map((p) => (p?.g ? winnerOf(p.g) : null));
+        if (w[0] || w[1]) it.adv = w;
+      }
     }
   }
   // connector lines: from each feeder (or, before matchups are set, the two boxes of the round before) into its game
@@ -188,7 +194,7 @@ export function BracketPage({ id, embedded }) {
             return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it ? <div key={grp} className="bkgrp" style={{ left: L.cols[sp].x, top: 30 + it.c - L.boxH / 2 - d.label - 2 }}>{grp}</div> : null; });
           })() : null}
           {L.cols.map((c, i) => c.items.map((it, k) => (
-            <Match key={i + ':' + k} g={it.g} x={c.x} y={30 + it.c - L.boxH / 2} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
+            <Match key={i + ':' + k} g={it.g} adv={it.adv} x={c.x} y={30 + it.c - L.boxH / 2} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
           )))}
         </div>
       </div>
@@ -197,12 +203,19 @@ export function BracketPage({ id, embedded }) {
   );
 }
 
-function Match({ g, x, y, w, label, on, follow, champ }) {
+function Match({ g, adv, x, y, w, label, on, follow, champ }) {
   const style = { left: x, top: y, width: w };
   if (!g || (!realTeam(g.away) && !realTeam(g.home))) {
+    const row = (tm) => (tm ? (
+      <span className={'bkr' + (follow && tm.id === follow ? ' me' : '')}>
+        <i style={{ background: liveColor(tm) }} />
+        {tm.seed ? <b className="sd">{tm.seed}</b> : null}
+        <span className="nm adv">{tm.name}</span>
+      </span>
+    ) : <span className="bkr"><span className="nm">TBD</span></span>);
     return (
-      <div className="bkm tbd" style={style} aria-label="Matchup not set yet">
-        <span className="bkr"><span className="nm">TBD</span></span><span className="bkr"><span className="nm">TBD</span></span>
+      <div className={'bkm tbd' + (adv && adv[0] && adv[1] ? ' set' : '')} style={style} aria-label={adv ? `${adv[0]?.name || 'TBD'} vs ${adv[1]?.name || 'TBD'}, not scheduled yet` : 'Matchup not set yet'}>
+        {row(adv?.[0])}{row(adv?.[1])}
       </div>
     );
   }

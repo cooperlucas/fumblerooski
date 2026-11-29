@@ -905,6 +905,8 @@ button.pick.date { cursor: pointer; }
 .bkr.lose .nm, .bkr.lose .sc { color: var(--mute); font-weight: 600; }
 .bkr.me .nm { color: var(--yellow); }
 .bkm.tbd .nm { color: var(--dim); font-size: 11px; letter-spacing: 0.08em; }
+.bkm.tbd .nm.adv { color: var(--ink); font-size: 12.5px; letter-spacing: 0; }
+.bkm.tbd.set { border-style: solid; border-color: var(--line); }
 .bkl { position: absolute; right: 0; bottom: calc(100% + 3px); display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--teal); white-space: nowrap; }
 .bkl.lv { color: var(--pink); }
 .bkl .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--pink); }
