@@ -99,7 +99,8 @@ function builtIn(lg, id, abbr) {
 // no colors for. That isn't a color: never let it stand over a real one that ships with the app.
 const dark = (h) => { const x = String(h || '').replace('#', ''); return hexOk(x) && lum(x) <= 0.012; };
 const pale = (h) => { const x = String(h || '').replace('#', ''); return hexOk(x) && lum(x) >= 0.7; };
-const blank = (c, a) => dark(c) && (!a || dark(a) || pale(a));
+// Also any pair that can't make a chip at all: white and black (Bowie State), a yellow too pale to show (Randolph-Macon).
+const blank = (c, a) => (dark(c) || pale(c)) && (!a || dark(a) || pale(a));
 function bookGet(lg, id, abbr) {
   loadBook();
   let k = book.get(`${lg}:${id}`);
