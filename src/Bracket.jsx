@@ -18,7 +18,7 @@ export function useBracket(id) { return useQuery(id ? `bracket:${id}` : null, ()
 export function TourneyBar({ games, style }) {
   const ts = useMemo(() => {
     const m = new Map();
-    for (const g of games || []) { const t = tourneyFor(g); if (t && !m.has(t.id)) m.set(t.id, t); }
+    for (const g of games || []) { const t = tourneyFor(g); if (t && !m.has(t.id) && thisSeason(t, g)) m.set(t.id, t); }
     return [...m.values()];
   }, [games]);
   if (!ts.length) return null;
@@ -33,9 +33,11 @@ export function TourneyBar({ games, style }) {
   );
 }
 // Under a game page's scoreboard: which round this is, and the way to the whole bracket.
+// Only this season's tournament has a bracket here, so an old playoff game (from a past season's schedule) gets no link.
+const thisSeason = (t, g) => tourneyInSeason(t) && Math.abs(Date.now() - Date.parse(g?.date || '')) < 75 * 864e5;
 export function GameBracketLink({ g }) {
   const t = tourneyFor(g);
-  if (!t) return null;
+  if (!t || !thisSeason(t, g)) return null;
   const r = t.rounds[Math.max(0, roundOf(t, g.note))];
   return (
     <button className="tbar solo" onClick={() => go(bracketHref(t))}>
