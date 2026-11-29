@@ -1,0 +1,223 @@
+// Tournament brackets, drawn like a TV bracket: rounds as columns, thin connector lines, scroll sideways through the rounds.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getBracket, ensureColors, liveColor } from './data/espn.js';
+import { TOURNEYS, tourneyById, tourneyFor, tourneyInSeason, pathOf, winnerOf, realTeam, roundOf } from './data/bracket.js';
+import { useQuery, useFavs, favKey } from './data/store.js';
+import { go, Loading, Problem, Empty, Stamp, useSticky, statusLabel, shortStatus, fmtTime } from './ui.jsx';
+
+export const Trophy = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="trophy">
+    <path d="M7 4h10v4a5 5 0 0 1-10 0V4Z M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11 M17 6h3v1.5A3.5 3.5 0 0 1 16.5 11 M12 13v4 M8.5 20h7 M9.5 17h5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const bracketRefresh = (b) => (b?.rounds?.some((r) => r.games.some((g) => g.state === 'live')) ? 30000 : 300000);
+export function useBracket(id) { return useQuery(id ? `bracket:${id}` : null, () => getBracket(id), bracketRefresh); }
+
+// The way in from a list of games or a game page: one slim bar per tournament in view.
+export function TourneyBar({ games, style }) {
+  const ts = useMemo(() => {
+    const m = new Map();
+    for (const g of games || []) { const t = tourneyFor(g); if (t && !m.has(t.id)) m.set(t.id, t); }
+    return [...m.values()];
+  }, [games]);
+  if (!ts.length) return null;
+  return (
+    <div className="tbars" style={style}>
+      {ts.map((t) => (
+        <button key={t.id} className="tbar" onClick={() => go(bracketHref(t))}>
+          <Trophy /><b>{t.name}</b><span>Bracket ›</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+// Under a game page's scoreboard: which round this is, and the way to the whole bracket.
+export function GameBracketLink({ g }) {
+  const t = tourneyFor(g);
+  if (!t) return null;
+  const r = t.rounds[Math.max(0, roundOf(t, g.note))];
+  return (
+    <button className="tbar solo" onClick={() => go(bracketHref(t))}>
+      <Trophy /><b>{t.short} · {r}</b><span>View bracket ›</span>
+    </button>
+  );
+}
+
+// Brackets live on their league's page, on the Bracket tab, set to that tournament.
+export const bracketHref = (t) => `league/${t.lg}/bracket/${t.id}`;
+// For the Leagues tab and a league page: the tournaments that are on this time of year.
+export const liveTourneys = (lg) => TOURNEYS.filter((t) => (!lg || t.lg === lg) && tourneyInSeason(t));
+
+
+/* ---------- the bracket page ---------- */
+const SHORT = { 'first round': 'R1', 'second round': 'R2', 'third round': 'R3', quarterfinals: 'QF', semifinals: 'SF' };
+const railName = (name, last) => (last ? 'Final' : SHORT[name.toLowerCase()] || name);
+const dayOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }).toUpperCase(); };
+const wkDay = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase(); };
+
+function useWide() {
+  const q = '(min-width: 700px) and (pointer: coarse), (min-width: 1000px)';
+  const [on, setOn] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(q).matches);
+  useEffect(() => { if (typeof matchMedia === 'undefined') return undefined; const m = matchMedia(q); const f = () => setOn(m.matches); m.addEventListener?.('change', f); return () => m.removeEventListener?.('change', f); }, []);
+  return on;
+}
+
+// Where every box goes. The round with the most games (the last such, so byes sit beside it) is the spine, one box per
+// row; earlier rounds sit level with the game they feed, later rounds halfway between the two games that feed them.
+export function layoutTree(b, d) {
+  const boxH = d.rh * 2, top = d.top;
+  const S = b.rounds.map((r) => Math.max(r.slots || 0, r.games.length));
+  const most = Math.max(...S);
+  let base = 0; S.forEach((s, i) => { if (s === most) base = i; });
+  const cols = b.rounds.map((r, i) => ({ r, x: d.pad + i * (d.colW + d.gapX), items: [] }));
+  const where = new Map(); // game id -> { c, col }
+  const place = (i, g, c) => { cols[i].items.push({ g, c }); if (g) where.set(g.id, { c, col: i }); };
+  // the spine
+  for (let k = 0; k < S[base]; k++) place(base, b.rounds[base].games[k] || null, top + d.label + k * d.pitch + boxH / 2);
+  // earlier rounds, level with the game they feed
+  for (let i = base - 1; i >= 0; i--) {
+    let spare = top + d.label + S[base] * d.pitch + boxH / 2;
+    const used = new Map();
+    for (const g of b.rounds[i].games) {
+      const n = g.next && where.get(g.next.id);
+      if (n) { const k = used.get(g.next.id) || 0; used.set(g.next.id, k + 1); place(i, g, n.c + (k ? boxH + 6 : 0)); }
+      else { place(i, g, spare); spare += d.pitch; }
+    }
+  }
+  // later rounds: between their two feeders, or between two boxes of the round before when not set yet
+  for (let i = base + 1; i < cols.length; i++) {
+    const prev = cols[i - 1].items;
+    for (let k = 0; k < S[i]; k++) {
+      const g = b.rounds[i].games[k] || null;
+      const fc = g ? ['away', 'home'].map((sd) => where.get(g.from[sd])).filter(Boolean).map((x) => x.c) : [];
+      const pc = [prev[2 * k], prev[2 * k + 1]].filter(Boolean).map((x) => x.c);
+      const c = fc.length === 2 ? (fc[0] + fc[1]) / 2 : pc.length ? pc.reduce((a, x) => a + x, 0) / pc.length : fc[0] ?? top + d.label + k * d.pitch + boxH / 2;
+      place(i, g, c);
+    }
+  }
+  // connector lines: from each feeder (or, before matchups are set, the two boxes of the round before) into its game
+  const lines = [];
+  cols.forEach((col, i) => col.items.forEach((it, k) => {
+    if (i === 0) return;
+    const x2 = col.x;
+    const feeders = it.g ? ['away', 'home'].map((sd) => it.g.from[sd]).filter(Boolean).map((id) => ({ id, ...where.get(id) })).filter((f) => f.col != null) : [];
+    if (feeders.length) feeders.forEach((f) => lines.push({ x1: cols[f.col].x + d.colW, y1: f.c, x2, y2: it.c, from: f.id, to: it.g.id }));
+    else if (i > base) [cols[i - 1].items[2 * k], cols[i - 1].items[2 * k + 1]].filter(Boolean).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: it.c, from: p.g?.id, to: it.g?.id }));
+  }));
+  const height = Math.max(...cols.flatMap((c) => c.items.map((x) => x.c + boxH / 2))) + 16;
+  return { cols, lines, width: cols[cols.length - 1].x + d.colW + d.pad, height, boxH };
+}
+
+export function BracketPage({ id, embedded }) {
+  const t = tourneyById(id);
+  const q = useBracket(t ? id : null);
+  const b = q.data;
+  const wide = useWide();
+  const favs = useFavs();
+  const favIds = useMemo(() => new Set(favs.filter((f) => t && f.lg === t.lg).map((f) => String(f.id))), [favs, t]);
+  const mine = useMemo(() => (b ? b.teams.filter((x) => favIds.has(String(x.team.id))) : []), [b, favIds]);
+  const [follow, setFollow] = useSticky(`bk:${id}:f`, null);
+  const shown = follow === 'none' ? null : follow || (mine.find((x) => !x.out) || mine[0])?.team.id || null;
+  const path = useMemo(() => (b ? pathOf(b, shown) : new Set()), [b, shown]);
+  const d = wide ? { rh: 27, colW: 200, gapX: 44, pitch: 80, label: 16, top: 6, pad: 18 } : { rh: 23, colW: 152, gapX: 30, pitch: 70, label: 15, top: 6, pad: 16 };
+  const L = useMemo(() => (b ? layoutTree(b, d) : null), [b, wide]);
+  const scroller = useRef(null);
+  const [at, setAt] = useState(0);
+  // Open on the round before the one being played, so the results lead into what's next.
+  const startCol = b ? Math.max(0, b.current - (b.rounds[b.current]?.games.some((g) => g.state !== 'pre') ? 0 : 1)) : 0;
+  useEffect(() => { const el = scroller.current; if (el && L) { el.scrollLeft = L.cols[startCol].x - d.pad; setAt(startCol); } }, [!!L, wide]);
+  useEffect(() => { if (b) ensureColors(b.teams.map((x) => x.team), 48); }, [b]);
+  if (!t) return <Empty>That tournament is not in the app.</Empty>;
+  if (q.loading && !b) return <Loading rows={6} />;
+  if (q.error && !b) return <Problem error={q.error} retry={q.reload} />;
+  if (!b.rounds.some((r) => r.games.length)) return <Empty>The {t.name} bracket is not out yet. It fills in here once the matchups are set.</Empty>;
+  const jump = (i) => { scroller.current?.scrollTo({ left: L.cols[i].x - d.pad, behavior: 'smooth' }); setAt(i); };
+  const onScroll = () => { const x = scroller.current.scrollLeft + d.pad; let best = 0; L.cols.forEach((c, i) => { if (Math.abs(c.x - x) < Math.abs(L.cols[best].x - x)) best = i; }); if (best !== at) setAt(best); };
+  const live = b.rounds.some((r) => r.games.some((g) => g.state === 'live'));
+  const alive = b.teams.filter((x) => !x.out), out = b.teams.filter((x) => x.out);
+  const last = b.rounds.length - 1;
+  const roundState = (r) => (r.games.some((g) => g.state === 'live') ? 'live' : r.games.length && r.games.every((g) => g.state === 'final') ? 'final' : r.games.length ? 'pre' : 'tbd');
+  return (
+    <div className="bk">
+      <div className="bkrail" role="tablist" aria-label="Rounds">
+        {b.rounds.map((r, i) => {
+          const st = roundState(r);
+          return (
+            <button key={i} role="tab" aria-selected={i === at} className={'rr' + (i === at ? ' on' : '') + (st === 'live' ? ' live' : '')} onClick={() => jump(i)}>
+              <b>{railName(r.name, i === last)}</b><span>{r.games[0] ? dayOf(r.games[0].date) : ' '}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="bkbar">
+        <span className="bkcount">{b.champion ? <><Trophy size={13} /> {b.champion.name}</> : `${b.teams.length} teams · ${alive.length} left`}</span>
+        <label className="bkfollow">
+          <span style={{ position: 'absolute', left: -9999 }}>Follow a team</span>
+          <select value={shown || ''} onChange={(e) => setFollow(e.target.value || 'none')}>
+            <option value="">Follow a team</option>
+            {alive.length ? <optgroup label="Still alive">{alive.map((x) => <option key={x.team.id} value={x.team.id}>{x.team.name}</option>)}</optgroup> : null}
+            {out.length ? <optgroup label="Out">{out.map((x) => <option key={x.team.id} value={x.team.id}>{x.team.name}</option>)}</optgroup> : null}
+          </select>
+          <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4 L6 8 L10 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </label>
+      </div>
+      <div className="bktree" ref={scroller} onScroll={onScroll} style={{ '--rh': d.rh + 'px', '--colw': d.colW + 'px' }}>
+        <div className="bkinner" style={{ width: L.width, height: L.height + 30 }}>
+          {L.cols.map((c, i) => {
+            const st = roundState(c.r);
+            return (
+              <div key={i} className="bkch" style={{ left: c.x, width: d.colW }}>
+                {i === last ? (t.rounds[last].toUpperCase()) : c.r.name.toUpperCase()}
+                {st === 'final' ? <i>FINAL</i> : st === 'live' ? <i className="lv">LIVE</i> : st === 'pre' ? <i className="up">{dayOf(c.r.games[0].date)}</i> : null}
+              </div>
+            );
+          })}
+          <svg className="bklines" width={L.width} height={L.height} style={{ top: 30 }} aria-hidden="true">
+            {L.lines.map((ln, k) => {
+              const on = ln.from && ln.to && path.has(ln.from) && path.has(ln.to);
+              const mx = ln.x1 + (ln.x2 - ln.x1) / 2;
+              return <path key={k} d={`M${ln.x1} ${ln.y1} H${mx} V${ln.y2} H${ln.x2}`} className={on ? 'on' : undefined} />;
+            })}
+          </svg>
+          {L.cols.map((c, i) => c.items.map((it, k) => (
+            <Match key={i + ':' + k} g={it.g} x={c.x} y={30 + it.c - L.boxH / 2} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
+          )))}
+        </div>
+      </div>
+      {embedded ? null : <Stamp at={q.updatedAt} live={live} />}
+    </div>
+  );
+}
+
+function Match({ g, x, y, w, label, on, follow, champ }) {
+  const style = { left: x, top: y, width: w };
+  if (!g || (!realTeam(g.away) && !realTeam(g.home))) {
+    return (
+      <div className="bkm tbd" style={style} aria-label="Matchup not set yet">
+        {g && g.state === 'pre' && !g.tbd ? <span className="bkl">{wkDay(g.date).replace(/^\w+, /, '')} · {fmtTime(g.date)}</span> : null}
+        <span className="bkr"><span className="nm">TBD</span></span><span className="bkr"><span className="nm">TBD</span></span>
+      </div>
+    );
+  }
+  const w0 = winnerOf(g), pre = g.state === 'pre' || g.state === 'off';
+  const lab = g.state === 'live' ? shortStatus(statusLabel(g)) : pre ? (g.tbd ? wkDay(g.date) : fmtTime(g.date)) : '';
+  const row = (tm) => {
+    const ok = realTeam(tm), lose = w0 && w0.id !== tm.id;
+    return (
+      <span className={'bkr' + (lose ? ' lose' : '') + (follow && tm.id === follow ? ' me' : '')}>
+        <i style={{ background: ok ? liveColor(tm) : 'transparent' }} />
+        <span className="nm">{ok ? tm.name : 'TBD'}</span>
+        {champ && champ.id === tm.id ? <Trophy size={12} /> : null}
+        <span className="sc">{pre || !ok ? '' : tm.score}</span>
+      </span>
+    );
+  };
+  return (
+    <button className={'bkm' + (on ? ' on' : '') + (g.state === 'live' ? ' live' : '')} style={style} onClick={() => go(`game/${g.lg}/${g.id}`)}
+      aria-label={`${g.away.name} ${pre ? 'at' : g.away.score + ','} ${g.home.name}${pre ? '' : ' ' + g.home.score}`}>
+      {lab ? <span className={'bkl' + (g.state === 'live' ? ' lv' : '')}>{g.state === 'live' ? <span className="dot" aria-hidden="true" /> : null}{lab}</span> : null}
+      {row(g.away)}{row(g.home)}
+    </button>
+  );
+}
