@@ -144,7 +144,7 @@ function leagueBoard(lg, day) {
   const k = `${lg}:${day}`, hit = boardDue.get(k);
   if (hit && Date.now() < hit.due) return Promise.resolve(hit.value);
   return getScoreboard(lg, day).then((value) => {
-    boardDue.set(k, { at: Date.now(), due: Date.now() + Math.max(15000, boardRefresh(value) - 2000), value });
+    boardDue.set(k, { at: Date.now(), due: Date.now() + Math.max(12000, boardRefresh(value) - 2000), value });
     return value;
   });
 }
@@ -170,11 +170,12 @@ export function preRefresh(g, near = 15000) {
   if (left <= 60 * 60000) return 60000;
   return 300000;
 }
-// A board of games: every 30 seconds while any is live, faster still as the next one is about to start.
+// A board of games: every 15 seconds while any is live (the feed itself changes about every 10), faster still as the
+// next one is about to start. Each league keeps its own clock (see loadDay), so only live leagues poll this fast.
 export const boardRefresh = (d) => {
   const gs = d?.games || [];
-  const pre = Math.min(300000, ...gs.filter((g) => g.state === 'pre').map((g) => preRefresh(g, 20000)));
-  return gs.some((g) => g.state === 'live') ? Math.min(30000, pre) : pre;
+  const pre = Math.min(300000, ...gs.filter((g) => g.state === 'pre').map((g) => preRefresh(g, 15000)));
+  return gs.some((g) => g.state === 'live') ? Math.min(15000, pre) : pre;
 };
 // One game's page. Live: every 10 seconds, which is about how often the feed itself updates (its cache holds ~10s),
 // so asking faster would only get the same answer back.
