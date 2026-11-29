@@ -5,6 +5,7 @@
 // Feed: ESPN's public site API. It is unofficial and its terms do not cover commercial use,
 // so treat it as private-beta only.
 
+import { tourneyById, buildBracket } from './bracket.js';
 import { LEAGUE, LEAGUES } from './leagues.js';
 import { scrub, cleanText } from './guard.js';
 import { COLLEGE_COLORS, PRO_COLORS } from './teamColors.js';
@@ -419,6 +420,16 @@ export async function getScoreboard(lg, day, week, div) {
     weeks, dates,
     current: weeks ? { week: Number(data.week?.number) || null, type: Number(data.season?.type) || null } : { day: data.day?.date || null },
   };
+}
+
+// A tournament's games, read week by week from its division's scoreboard, then built into a bracket (see bracket.js).
+export async function getBracket(id) {
+  const t = tourneyById(id);
+  if (!t) throw new FeedError('No such tournament.', 404);
+  const res = await Promise.allSettled(t.weeks.map(([type, week]) => get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), groups: t.group, seasontype: String(type), week: String(week), limit: '300' }))));
+  if (res.every((r) => r.status === 'rejected')) throw res[0].reason;
+  const games = res.flatMap((r) => (r.status === 'fulfilled' ? r.value.events || [] : [])).map((e) => normEvent(e, t.lg)).filter((g) => g.id);
+  return buildBracket(t, games);
 }
 
 // One team's games from its schedule, shaped like scoreboard games. For pinned small-college teams (D-II, D-III, FCS)
@@ -2615,6 +2626,7 @@ export function gameFromSummary(lg, id, data) {
   const comp = data.header?.competitions?.[0];
   if (!comp) throw new FeedError('That game is not in the feed.', 404);
   const game = normEvent({ id: data.header.id || id, date: comp.date, competitions: [comp] }, lg);
+  if (!game.note && data.header?.gameNote) game.note = cleanText(data.header.gameNote); // playoff round, when the competition has no notes
   game.season = Number(data.header?.season?.year) || null; // the season this game belongs to, for links to that season's team pages
   // The feed's header (status and score) sometimes sticks, say on "Halftime", while its play-by-play keeps going.
   // When the newest play is past the header (a later period, or more points), the plays win.

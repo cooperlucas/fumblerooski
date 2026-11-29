@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { tourneyById, buildBracket, roundOf, tourneyFor, pathOf, nextLine } from '../src/data/bracket.js';
+
+const tm = (id, abbr = id.toUpperCase()) => ({ id, abbr, name: abbr });
+const gm = (id, note, away, home, as, hs, date) => ({
+  id, lg: 'cfb', note, date: date || '2026-11-21T18:00Z', state: as == null ? 'pre' : 'final',
+  away: { ...tm(away), score: as == null ? '' : String(as) }, home: { ...tm(home), score: hs == null ? '' : String(hs) },
+});
+const R1 = 'Division III Championship - First Round', R2 = 'Division III Championship - Second Round', R3 = 'Division III Championship - Third Round';
+
+test('round names come off the game note, title game included', () => {
+  const t = tourneyById('d3');
+  assert.equal(roundOf(t, R1), 0);
+  assert.equal(roundOf(t, R3), 2);
+  assert.equal(roundOf(t, 'Division III Championship - Quarterfinal'), 3);
+  assert.equal(roundOf(t, 'NCAA Division III Football Championship'), 5);
+  assert.equal(roundOf(t, 'Lakefront Bowl'), -1);
+  assert.equal(roundOf(tourneyById('cfp'), 'College Football Playoff Quarterfinal at the Rose Bowl'), 1);
+  assert.equal(roundOf(tourneyById('d2'), R1), 0, 'a game filed under the wrong division in a division feed still counts');
+  assert.equal(tourneyFor({ lg: 'cfb', note: R2 })?.id, 'd3');
+  assert.equal(tourneyFor({ lg: 'cfb', note: 'Division II Championship - Second Round' })?.id, 'd2');
+});
+
+test('rounds link up, byes are marked, and pairs sit next to the game they feed', () => {
+  const games = [
+    gm('r1a', R1, 'a', 'b', 10, 20), gm('r1b', R1, 'c', 'd', 30, 7),
+    gm('r2a', R2, 'b', 'x', 14, 21, '2026-11-28T18:00Z'), gm('r2b', R2, 'c', 'y', 3, 9, '2026-11-28T17:00Z'),
+    gm('r3a', R3, 'y', 'x', null, null, '2026-12-05T18:00Z'),
+    gm('r1b', R1, 'c', 'd', 30, 7), // duplicate from a second week read
+  ];
+  const b = buildBracket(tourneyById('d3'), games);
+  assert.deepEqual(b.rounds.map((r) => r.games.length), [2, 2, 1, 0, 0, 0]);
+  assert.equal(b.rounds[b.current].name, 'Third Round');
+  // Third round: y (away) came from r2b, x (home) from r2a, so the second round lists r2b first.
+  assert.deepEqual(b.rounds[1].games.map((g) => g.id), ['r2b', 'r2a']);
+  assert.deepEqual(b.rounds[0].games.map((g) => g.id), ['r1b', 'r1a']);
+  const r2a = b.rounds[1].games.find((g) => g.id === 'r2a');
+  assert.equal(r2a.from.away, 'r1a');
+  assert.equal(r2a.bye.home, true);
+  assert.equal(nextLine(b, r2a), 'Next: vs Y');
+  assert.deepEqual([...pathOf(b, 'b')].sort(), ['r1a', 'r2a']);
+  assert.equal(b.teams.find((x) => x.team.id === 'b').out, true);
+  assert.equal(b.teams.find((x) => x.team.id === 'x').out, false);
+});
+
+test('TBD teams are not linked across rounds', () => {
+  const tbd = { id: '-2', abbr: 'TBA', name: 'TBA' };
+  const games = [gm('q1', 'FCS Championship - Quarterfinals', 'p', 'q', null, null), { ...gm('s1', 'FCS Championship - Semifinals', 'p', 'q'), away: tbd, home: tbd }];
+  const b = buildBracket(tourneyById('fcs'), games);
+  const s1 = b.rounds[3].games[0];
+  assert.deepEqual(s1.from, { away: null, home: null });
+});

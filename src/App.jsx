@@ -6,9 +6,12 @@ import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
+import { BracketPage, TourneyBar, GameBracketLink, liveTourneys, Trophy } from './Bracket.jsx';
+import { TOURNEYS as TOURNEYS_ALL } from './data/bracket.js';
 import { go, swap, useRoute, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot } from './ui.jsx';
 
 /* ---------- router ---------- */
+const TOURNEY_NAMES = Object.fromEntries(TOURNEYS_ALL.map((t) => [t.id, t.name]));
 const ROOTS = new Set(['', 'scores', 'leagues', 'stats']);
 
 export default function App() {
@@ -50,6 +53,7 @@ export default function App() {
   else if (name === 'player' && LEAGUE[a] && b) { tab = 'leagues'; body = <PlayerPage key={a + b + (c || '')} lg={a} id={b} season={/^\d{4}$/.test(c || '') ? c : ''} />; }
   else if (name === 'game' && LEAGUE[a] && b) { tab = ''; body = <GamePage key={a + b} lg={a} id={b} />; }
   else if (name === 'replay' && LEAGUE[a] && b) { tab = ''; body = <ReplayPage key={a + b} lg={a} id={b} start={Number(c) || 0} />; }
+  else if (name === 'bracket' && a) { title = (TOURNEY_NAMES[a] || 'Bracket'); tab = 'leagues'; body = <BracketPage key={a} id={a} />; }
   else if (name === 'search') { tab = ''; body = <Search />; }
   else if (name === 'welcome') { title = 'Pick your teams'; tab = ''; body = <Welcome />; }
   else if (name === 'about') { title = 'About'; tab = 'leagues'; body = <About />; }
@@ -370,6 +374,7 @@ function Scores() {
                 {mine.map((g) => <GameRow key={g.lg + g.id} g={g} />)}
               </div>
             ) : null}
+            <TourneyBar games={[...mine, ...today]} style={{ marginTop: 14 }} />
             {leagues.map((l) => {
               const all = today.filter((g) => g.lg === l.id && !isFavGame(g, favSet));
               return (
@@ -395,6 +400,7 @@ function Scores() {
             </div>
           ) : null}
           {baseDay && !sb.data.weeks && baseDay !== todayKey ? <p className="stamp" style={{ textAlign: 'left', margin: '0 0 8px' }}>{baseDay < todayKey ? 'Last played' : 'Next up'}: {dateOf(baseDay).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}</p> : null}
+          <TourneyBar games={gf.apply(sb.data.games)} style={{ margin: '0 0 4px' }} />
           {gf.apply(sb.data.games).length ? <Board games={gf.apply(sb.data.games)} pick="all" favSet={favSet} /> : gf.on && sb.data.games.length ? <Empty>No {gf.label} games on this slate.</Empty> : <Empty>No {sub ? DIVISIONS.cfb.find((d) => d.id === sub).label : LEAGUE[pickL].short} games right now. Pick dates or weeks on its <button className="link" onClick={() => go(`league/${pickL}`)}>league page</button>.</Empty>}
           {nextDay && sbNext.data?.games?.length ? (
             <>
@@ -538,6 +544,20 @@ function Leagues() {
   const prefs = useLeaguePrefs();
   return (
     <>
+      {liveTourneys().length ? (
+        <section className="sec">
+          <H2>Tournaments</H2>
+          <div className="card">
+            {liveTourneys().map((t) => (
+              <button key={t.id} className="lrow" onClick={() => go(`bracket/${t.id}`)}>
+                <span className="blob tblob" aria-hidden="true"><Trophy size={22} /></span>
+                <span className="nm">{t.name}<span className="sub">{LEAGUE[t.lg].name} · Bracket</span></span>
+                <span className="chev" aria-hidden="true">›</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
       <section className="sec">
         <H2>Leagues</H2>
         <div className="card">
@@ -591,6 +611,9 @@ function LeaguePage({ lg, focus, start, startDay }) {
   const [hunting, setHunting] = useSticky('hunting', !!focus && divs.length > 1);
   const [yr, setYr] = useSticky('yr', null); // null = this season
   const [conf, setConf] = useSticky('conf', 'all');
+  const tourneys = liveTourneys(lg);
+  const [tid0, setTid] = useSticky('tourney', null);
+  const tid = tourneys.some((t) => t.id === tid0) ? tid0 : (tourneys.find((t) => t.div === div && t.div !== divs[0]?.id) || tourneys[0])?.id;
   const st = useQuery(`standings:${lg}${divs.length ? ':' + div : ''}${yr ? ':' + yr : ''}`, () => getStandings(lg, div, yr), () => 600000);
   // NBA Cup groups: only looked up in Cup season (October to early January).
   const mo = new Date().getMonth();
@@ -627,8 +650,18 @@ function LeaguePage({ lg, focus, start, startDay }) {
         <button aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>Schedule</button>
         <button aria-pressed={tab === 'standings'} onClick={() => setTab('standings')}>Standings</button>
         {L.college ? <button aria-pressed={tab === 'rankings'} onClick={() => setTab('rankings')}>Rankings</button> : null}
+        {tourneys.length ? <button aria-pressed={tab === 'bracket'} onClick={() => setTab('bracket')}>Bracket</button> : null}
       </div>
-      {tab === 'rankings' ? <Rankings lg={lg} focus={focus} /> : tab === 'scores' ? <LeagueScores lg={lg} startDay={startDay} /> : (
+      {tab === 'bracket' && tourneys.length ? (
+        <>
+          {tourneys.length > 1 ? (
+            <div className="seg sub" role="group" aria-label="Tournament">
+              {tourneys.map((t) => <button key={t.id} aria-pressed={t.id === tid} onClick={() => setTid(t.id)}>{t.short}</button>)}
+            </div>
+          ) : null}
+          <BracketPage key={tid} id={tid} embedded />
+        </>
+      ) : tab === 'rankings' ? <Rankings lg={lg} focus={focus} /> : tab === 'scores' ? <LeagueScores lg={lg} startDay={startDay} /> : (
         (st.loading && !st.data) || hunting ? <>{divPicker}<Loading rows={6} /></> : st.error && !st.data ? <>{divPicker}<Problem error={st.error} retry={st.reload} /></> :
           !st.data.groups.length ? <>{divPicker}<Empty>{divs.length > 1 ? `The scores feed has no ${divs.find((d) => d.id === div)?.label} standings.` : `No standings for ${L.name} right now.`}</Empty></> : (() => {
             const views = [...(st.data.views || [{ id: 'conference', label: 'Conference', groups: st.data.groups }]), ...(cup ? [{ id: 'cup', label: 'NBA Cup', groups: [] }] : [])];
@@ -2761,8 +2794,9 @@ function GamePage({ lg, id, feed, replayBar }) {
                   {[g.tv.national[0] || '', g.tv.away.length ? `${g.away.abbr}: ${g.tv.away.join(', ')}` : '', g.tv.home.length ? `${g.home.abbr}: ${g.tv.home.join(', ')}` : ''].filter(Boolean).join('  ·  ')}
                 </p>
               ) : null}
-              {g.note || d.venue ? <p style={{ marginTop: 12, textAlign: 'center', fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,.85)' }}>{[g.note, d.venue].filter(Boolean).join(' · ')}</p> : null}
+              {g.note || d.venue ? <p style={{ marginTop: 12, textAlign: 'center', fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,.85)' }}>{[g.note ? shortEvent(g.note) : '', d.venue].filter(Boolean).join(' · ')}</p> : null}
             </div>
+            <GameBracketLink g={g} />
 
             {tabs.length > 1 ? (
               <>
