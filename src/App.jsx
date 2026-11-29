@@ -584,6 +584,7 @@ function Leagues() {
   const count = (id) => (q.data?.games || []).filter((g) => g.lg === id).length;
   const prefs = useLeaguePrefs();
   const [swiped, setSwiped] = useState(null); // the one row swiped open, if any
+  const [openT, setOpenT] = useSticky('topen', null); // which league's tournament list is open
   return (
     <>
       <section className="sec">
@@ -609,12 +610,27 @@ function Leagues() {
         <section className="sec">
           <H2>Tournaments</H2>
           <div className="card">
-            {liveTourneys().map((t) => (
-              <button key={t.id} className="lrow" onClick={() => go(bracketHref(t))}>
+            {/* One row per league; a league with several tournaments on at once (college football) opens into a list. */}
+            {orderLeagues(prefs).map((l) => ({ l, ts: liveTourneys(l.id) })).filter((x) => x.ts.length).map(({ l, ts }) => ts.length === 1 ? (
+              <button key={l.id} className="lrow" onClick={() => go(bracketHref(ts[0]))}>
                 <span className="blob tblob" aria-hidden="true"><Trophy size={22} /></span>
-                <span className="nm">{t.name}<span className="sub">{LEAGUE[t.lg].name} · Bracket</span></span>
+                <span className="nm">{ts[0].name}<span className="sub">{l.name} · Bracket</span></span>
                 <span className="chev" aria-hidden="true">›</span>
               </button>
+            ) : (
+              <div key={l.id} className="tgroup">
+                <button className="lrow" aria-expanded={openT === l.id} onClick={() => setOpenT(openT === l.id ? null : l.id)}>
+                  <span className="blob tblob" aria-hidden="true"><Trophy size={22} /></span>
+                  <span className="nm">{l.name}<span className="sub">{ts.length} tournaments · {ts.map((t) => t.short).join(', ')}</span></span>
+                  <span className={'chev tchev' + (openT === l.id ? ' on' : '')} aria-hidden="true">›</span>
+                </button>
+                {openT === l.id ? ts.map((t) => (
+                  <button key={t.id} className="lrow tsub" onClick={() => go(bracketHref(t))}>
+                    <span className="nm">{t.name}<span className="sub">Bracket</span></span>
+                    <span className="chev" aria-hidden="true">›</span>
+                  </button>
+                )) : null}
+              </div>
             ))}
           </div>
         </section>

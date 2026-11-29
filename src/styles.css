@@ -922,3 +922,9 @@ button.pick.date { cursor: pointer; }
 .swact.show { background: var(--teal); color: var(--on-accent); }
 .swact b { font-size: 14px; font-weight: 900; }
 .swact small { font-size: 10.5px; font-weight: 700; opacity: 0.85; }
+
+.tgroup + .lrow, .lrow + .tgroup, .tgroup + .tgroup { border-top: 1px solid var(--rule); }
+.lrow.tsub { padding-left: 64px; border-top: 1px solid var(--rule); }
+.lrow.tsub .nm { font-size: 14px; }
+.tchev { display: inline-block; transition: transform .2s; }
+.tchev.on { transform: rotate(90deg); }
