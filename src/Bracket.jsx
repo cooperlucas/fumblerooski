@@ -1,5 +1,5 @@
 // Tournament brackets, drawn like a TV bracket: rounds as columns, thin connector lines, scroll sideways through the rounds.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getBracket, ensureColors, liveColor } from './data/espn.js';
 import { TOURNEYS, tourneyById, tourneyFor, tourneyInSeason, pathOf, winnerOf, realTeam, roundOf } from './data/bracket.js';
 import { useQuery, useFavs, favKey } from './data/store.js';
@@ -126,7 +126,7 @@ export function BracketPage({ id, embedded }) {
   const [follow, setFollow] = useSticky(`bk:${id}:f`, null);
   const shown = follow === 'none' ? null : follow || (mine.find((x) => !x.out) || mine[0])?.team.id || null;
   const path = useMemo(() => (b ? pathOf(b, shown) : new Set()), [b, shown]);
-  const d = wide ? { rh: 27, colW: 200, gapX: 44, pitch: 80, label: 16, top: 6, pad: 18 } : { rh: 23, colW: 152, gapX: 30, pitch: 70, label: 15, top: 6, pad: 16 };
+  const d = wide ? { rh: 27, colW: 200, gapX: 44, pitch: 80, label: 16, top: 6, pad: 18 } : { rh: 23, colW: 160, gapX: 28, pitch: 70, label: 15, top: 6, pad: 16 };
   const L = useMemo(() => (b ? layoutTree(b, d) : null), [b, wide]);
   const scroller = useRef(null);
   const [at, setAt] = useState(0);
@@ -203,6 +203,21 @@ export function BracketPage({ id, embedded }) {
   );
 }
 
+// A team name that steps its size down to fit its box before it ever cuts off.
+function FitName({ children, className = 'nm' }) {
+  const ref = useRef(null);
+  const [fs, setFs] = useState(null);
+  useLayoutEffect(() => { setFs(null); }, [children]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const base = parseFloat(getComputedStyle(el).fontSize);
+    const cur = fs ?? base;
+    if (el.scrollWidth > el.clientWidth + 0.5 && cur > 10) setFs(Math.max(10, cur - 0.5));
+  });
+  return <span ref={ref} className={className} style={fs ? { fontSize: fs } : undefined}>{children}</span>;
+}
+
 function Match({ g, adv, x, y, w, label, on, follow, champ }) {
   const style = { left: x, top: y, width: w };
   if (!g || (!realTeam(g.away) && !realTeam(g.home))) {
@@ -210,7 +225,7 @@ function Match({ g, adv, x, y, w, label, on, follow, champ }) {
       <span className={'bkr' + (follow && tm.id === follow ? ' me' : '')}>
         <i style={{ background: liveColor(tm) }} />
         {tm.seed ? <b className="sd">{tm.seed}</b> : null}
-        <span className="nm adv">{tm.name}</span>
+        <FitName className="nm adv">{tm.name}</FitName>
       </span>
     ) : <span className="bkr"><span className="nm">TBD</span></span>);
     return (
@@ -232,7 +247,7 @@ function Match({ g, adv, x, y, w, label, on, follow, champ }) {
       <span className={'bkr' + (lose ? ' lose' : '') + (follow && tm.id === follow ? ' me' : '')}>
         <i style={{ background: ok ? liveColor(tm) : 'transparent' }} />
         {ok && tm.seed ? <b className="sd">{tm.seed}</b> : null}
-        <span className="nm">{ok ? tm.name : 'TBD'}</span>
+        <FitName>{ok ? tm.name : 'TBD'}</FitName>
         {champ && champ.id === tm.id ? <Trophy size={12} /> : null}
         {g.series && ok ? (
           <span className="pips" aria-label={`${tm.score} ${+tm.score === 1 ? 'win' : 'wins'} in the series`}>
