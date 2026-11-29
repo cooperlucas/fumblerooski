@@ -207,6 +207,7 @@ function Match({ g, x, y, w, label, on, follow, champ }) {
     return (
       <span className={'bkr' + (lose ? ' lose' : '') + (follow && tm.id === follow ? ' me' : '')}>
         <i style={{ background: ok ? liveColor(tm) : 'transparent' }} />
+        {ok && tm.seed ? <b className="sd">{tm.seed}</b> : null}
         <span className="nm">{ok ? tm.name : 'TBD'}</span>
         {champ && champ.id === tm.id ? <Trophy size={12} /> : null}
         <span className="sc">{pre || !ok ? '' : tm.score}</span>

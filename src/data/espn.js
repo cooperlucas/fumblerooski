@@ -248,7 +248,7 @@ export function normEvent(ev, lg) {
   let state = type.state === 'in' ? 'live' : type.state === 'post' ? 'final' : 'pre';
   if (OFF.test(String(type.name || ''))) state = 'off';
   const date = comp.date || ev?.date || null;
-  return {
+  return playoffSeeds({
     id: String(ev?.id ?? comp.id ?? ''), lg, date, state,
     // Short label from the feed ("Final/OT", "4:12 - 3rd", "Halftime"). Screens format kickoff times themselves.
     statusText: halves(lg, cleanText(type.shortDetail || type.detail || type.description || '')),
@@ -268,7 +268,15 @@ export function normEvent(ev, lg) {
     down: state === 'live' && LEAGUE[lg]?.sport === 'football' && Number(comp.situation?.down) > 0 ? cleanText(comp.situation?.shortDownDistanceText || '') : '',
     spot: state === 'live' && LEAGUE[lg]?.sport === 'football' && Number(comp.situation?.down) > 0 ? cleanText(comp.situation?.possessionText || '') : '',
     timeouts: state === 'live' ? { away: timeoutsOf(comp, awayC, 'away', lg), home: timeoutsOf(comp, homeC, 'home', lg) } : null,
-  };
+  });
+}
+// In the FCS, D-II and D-III playoffs the feed's "rank" is the team's playoff seed (D-II: its seed in its region), not a
+// poll rank. Keep it as the seed (the bracket shows it) and let the division's poll fill the rank.
+const NCAA_PLAYOFF = /^(NCAA\s+)?(FCS|Division\s+I{1,3})\s+(Football\s+)?Championship/i;
+export function playoffSeeds(g) {
+  if (g.lg !== 'cfb' || !NCAA_PLAYOFF.test(String(g.note || '').trim())) return g;
+  for (const t of [g.away, g.home]) if (t && t.seed === undefined) { t.seed = t.rank || null; t.rank = null; }
+  return g;
 }
 
 /* ---------- scoreboard ---------- */
@@ -1269,6 +1277,28 @@ function normPolls(d, lg) {
   })).filter((p) => p.ranks.length);
 }
 const isPlayoff = (p) => /playoff|cfp/i.test(p.name + p.full + p.type);
+// A division poll from the core feed (teams come as links there, so names come from that division's standings).
+async function lastDivPoll(season, week, pid, div, name) {
+  let r = null;
+  for (let w = week; w >= Math.max(1, week - 6) && !r; w--) {
+    try { const x = await get(`${CORE}/seasons/${season}/types/2/weeks/${w}/rankings/${pid}`); if ((x.ranks || []).length) r = x; } catch { /* not that week */ }
+  }
+  if (!r) return null;
+  const teams = new Map();
+  try { (await getStandings('cfb', div)).groups.forEach((g) => g.rows.forEach((x) => teams.set(String(x.team.id), x.team))); } catch { /* ids only */ }
+  const idOf = (x) => String(x.team?.$ref || '').split('/teams/')[1]?.split('?')[0];
+  const team = (id) => teams.get(id) || normTeam({ id, abbreviation: '', displayName: '' }, 'cfb');
+  return {
+    id: String(pid), name, full: cleanText(r.name || name), type: String(r.type || ''),
+    week: Number(r.occurrence?.number) || 0, released: releasedOf(r, null), note: cleanText(r.occurrence?.displayValue || ''),
+    ranks: (r.ranks || []).map((x) => {
+      const cur = Number(x.current), prev = Number(x.previous), id = idOf(x);
+      return { rank: cur, team: team(id), record: String(x.record?.summary || ''), points: Number(x.points) || 0, firstPlace: Number(x.firstPlaceVotes) || 0, move: !prev ? 'new' : prev === cur ? 0 : prev - cur };
+    }).filter((x) => x.rank && x.team.id && teams.has(x.team.id)).sort((a, b) => a.rank - b.rank),
+    others: (r.others || []).map((x) => ({ team: team(idOf(x)), points: Number(x.points) || 0 })).filter((x) => teams.has(x.team.id) && x.points).sort((a, b) => b.points - a.points),
+    dropped: [],
+  };
+}
 const CORE = 'https://sports.core.api.espn.com/v2/sports/football/leagues/college-football';
 async function coreCfp(d, polls) {
   const week = Math.max(Number(d.latestWeek?.number) || 0, ...polls.map((p) => p.week));
@@ -1307,6 +1337,14 @@ export async function getRankings(lg) {
   // with teams as links, so names come from the standings. Try this week, then the weeks before it.
   if (lg === 'cfb' && polls.length && !polls.some(isPlayoff)) {
     try { const cfp = await coreCfp(d, polls); if (cfp) polls.push(cfp); } catch { /* the polls still show */ }
+  }
+  // The D-II and D-III polls stop at the end of the regular season and then drop off the site feed: keep showing the last one.
+  if (lg === 'cfb' && polls.length) {
+    const week = Math.max(Number(d.latestWeek?.number) || 0, ...polls.map((p) => p.week));
+    const now = new Date(), season = Number(d.latestSeason?.year || d.season?.year) || (now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear());
+    const add = await Promise.all([[11, 'd2', 'D-II Coaches Poll'], [12, 'd3', 'D-III Coaches Poll']].filter(([pid]) => !polls.some((p) => p.id === String(pid)))
+      .map(([pid, div, name]) => lastDivPoll(season, week, pid, div, name).catch(() => null)));
+    add.filter(Boolean).forEach((p) => polls.push(p));
   }
   polls.sort((a, b) => POLL_ORDER(a) - POLL_ORDER(b));
   return { lg, polls };
@@ -2626,7 +2664,7 @@ export function gameFromSummary(lg, id, data) {
   const comp = data.header?.competitions?.[0];
   if (!comp) throw new FeedError('That game is not in the feed.', 404);
   const game = normEvent({ id: data.header.id || id, date: comp.date, competitions: [comp] }, lg);
-  if (!game.note && data.header?.gameNote) game.note = cleanText(data.header.gameNote); // playoff round, when the competition has no notes
+  if (!game.note && data.header?.gameNote) { game.note = cleanText(data.header.gameNote); playoffSeeds(game); } // playoff round, when the competition has no notes
   game.season = Number(data.header?.season?.year) || null; // the season this game belongs to, for links to that season's team pages
   // The feed's header (status and score) sometimes sticks, say on "Halftime", while its play-by-play keeps going.
   // When the newest play is past the header (a later period, or more points), the plays win.
