@@ -199,8 +199,8 @@ export function sortGames(games, favSet) {
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 let rebuilding = null;
 export async function loadAllTeams() {
-  const saved = ls.get('fr.teams.v4', null);
-  // A full index (every league's real team list, with colors) is good for a week; a patched one gets rebuilt within the
+  const saved = ls.get('fr.teams.v5', null);
+  // A full index (every league's real team list, with colors) is good for a week (v5: v4 lists could be cut off at 400); a patched one gets rebuilt within the
   // hour. Either way a saved index answers right away, and an old one is rebuilt in the background for next time.
   if (!isDemo() && saved?.teams?.length) {
     if (Date.now() - saved.at >= (saved.full ? 7 * 864e5 : 36e5)) rebuilding = rebuilding || buildAllTeams().catch(() => {}).finally(() => { rebuilding = null; });
@@ -217,7 +217,7 @@ async function buildAllTeams() {
     if (!isDemo()) await pause(120);
   }
   if (!teams.length) throw firstErr || new Error('No teams came back.');
-  if (!isDemo()) ls.set('fr.teams.v4', { at: Date.now(), teams, full });
+  if (!isDemo()) ls.set('fr.teams.v5', { at: Date.now(), teams, full });
   return teams;
 }
 

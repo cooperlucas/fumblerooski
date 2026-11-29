@@ -779,8 +779,19 @@ export function listTeams(lg) {
         try {
           const [base, q] = params;
           const data = await get(url(base, lg, '/teams', q));
-          const list = data.sports?.[0]?.leagues?.[0]?.teams || data.teams || [];
-          const teams = list.map((x) => normTeam(x.team || x, lg)).filter((t) => t.id);
+          const list = [...(data.sports?.[0]?.leagues?.[0]?.teams || data.teams || [])];
+          // A smaller page size comes back exactly full and quietly drops the rest (400 of 763 college football teams,
+          // Iowa among the missing). Keep asking for the next page until one comes back short.
+          const asked = Number(q?.limit) || 50;
+          const per = list.length >= asked ? asked : list.length && list.length % 50 === 0 ? list.length : asked; // a capped answer is a full page too
+          for (let page = 2; list.length >= per * (page - 1) && page <= 6; page++) {
+            const more = await get(url(base, lg, '/teams', { ...(q || {}), limit: String(per), page: String(page) }));
+            const got = more.sports?.[0]?.leagues?.[0]?.teams || more.teams || [];
+            if (!got.length) break;
+            list.push(...got);
+          }
+          const seenT = new Set();
+          const teams = list.map((x) => normTeam(x.team || x, lg)).filter((t) => t.id && !seenT.has(t.id) && seenT.add(t.id));
           if (teams.length) {
             teamsParams = [params, ...teamsParams.filter((q) => q !== params)]; // start with what worked next time
             teams.source = 'team list';
