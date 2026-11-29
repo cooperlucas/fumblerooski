@@ -875,7 +875,9 @@ button.pick.date { cursor: pointer; }
 .bkfollow { position: relative; display: inline-flex; align-items: center; }
 .bkfollow select { appearance: none; -webkit-appearance: none; border: 1px solid var(--line3); background: transparent; color: var(--yellow); border-radius: 999px; padding: 6px 26px 6px 12px; font: inherit; font-size: 12px; font-weight: 800; max-width: 190px; text-overflow: ellipsis; }
 .bkfollow svg { position: absolute; right: 10px; color: var(--yellow); pointer-events: none; }
-.bktree { margin: 8px -18px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.bkheads { position: sticky; top: var(--headh, 0px); z-index: 5; margin: 6px -18px 0; height: 34px; overflow: hidden; background: var(--bg); border-bottom: 1px solid var(--rule); }
+.bkheadsin { position: relative; height: 100%; will-change: transform; }
+.bktree { margin: 0 -18px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .bktree::-webkit-scrollbar { display: none; }
 .bkinner { position: relative; }
 .bkch { position: absolute; top: 6px; height: 24px; font-size: 9.5px; font-weight: 900; letter-spacing: 0.1em; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

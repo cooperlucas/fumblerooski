@@ -131,17 +131,21 @@ export function BracketPage({ id, embedded }) {
   const d = wide ? { rh: 27, colW: 200, gapX: 44, pitch: 80, label: 16, top: 6, pad: 18 } : { rh: 23, colW: 160, gapX: 28, pitch: 70, label: 15, top: 6, pad: 16 };
   const L = useMemo(() => (b ? layoutTree(b, d) : null), [b, wide]);
   const scroller = useRef(null);
+  const heads = useRef(null);
+  const Y0 = 8; // space above the first box (its time label sits in the layout's own top margin)
   const [at, setAt] = useState(0);
   // Open on the round before the one being played, so the results lead into what's next.
   const startCol = b ? Math.max(0, b.current - (b.rounds[b.current]?.games.some((g) => g.state !== 'pre') ? 0 : 1)) : 0;
-  useEffect(() => { const el = scroller.current; if (el && L) { el.scrollLeft = L.cols[startCol].x - d.pad; setAt(startCol); } }, [!!L, wide]);
+  useEffect(() => { const el = scroller.current; if (el && L) { el.scrollLeft = L.cols[startCol].x - d.pad; if (heads.current) heads.current.style.transform = `translateX(${-el.scrollLeft}px)`; setAt(startCol); } }, [!!L, wide]);
   useEffect(() => { if (b) ensureColors(b.teams.map((x) => x.team), 48); }, [b]);
   if (!t) return <Empty>That tournament is not in the app.</Empty>;
   if (q.loading && !b) return <Loading rows={6} />;
   if (q.error && !b) return <Problem error={q.error} retry={q.reload} />;
   if (!b.rounds.some((r) => r.games.length)) return <Empty>The {t.name} bracket is not out yet. It fills in here once the matchups are set.</Empty>;
   const jump = (i) => { scroller.current?.scrollTo({ left: L.cols[i].x - d.pad, behavior: 'smooth' }); setAt(i); };
-  const onScroll = () => { const x = scroller.current.scrollLeft + d.pad; let best = 0; L.cols.forEach((c, i) => { if (Math.abs(c.x - x) < Math.abs(L.cols[best].x - x)) best = i; }); if (best !== at) setAt(best); };
+  const onScroll = () => {
+    if (heads.current) heads.current.style.transform = `translateX(${-scroller.current.scrollLeft}px)`;
+    const x = scroller.current.scrollLeft + d.pad; let best = 0; L.cols.forEach((c, i) => { if (Math.abs(c.x - x) < Math.abs(L.cols[best].x - x)) best = i; }); if (best !== at) setAt(best); };
   const live = b.rounds.some((r) => r.games.some((g) => g.state === 'live'));
   const alive = b.teams.filter((x) => !x.out), out = b.teams.filter((x) => x.out);
   const last = b.rounds.length - 1;
@@ -170,8 +174,9 @@ export function BracketPage({ id, embedded }) {
           <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4 L6 8 L10 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </label>
       </div>
-      <div className="bktree" ref={scroller} onScroll={onScroll} style={{ '--rh': d.rh + 'px', '--colw': d.colW + 'px' }}>
-        <div className="bkinner" style={{ width: L.width, height: L.height + 30 }}>
+      {/* Round headers stay on screen while you scroll down; they slide sideways with the bracket. */}
+      <div className="bkheads">
+        <div className="bkheadsin" ref={heads} style={{ width: L.width }}>
           {L.cols.map((c, i) => {
             const st = roundState(c.r);
             return (
@@ -182,7 +187,11 @@ export function BracketPage({ id, embedded }) {
               </div>
             );
           })}
-          <svg className="bklines" width={L.width} height={L.height} style={{ top: 30 }} aria-hidden="true">
+        </div>
+      </div>
+      <div className="bktree" ref={scroller} onScroll={onScroll} style={{ '--rh': d.rh + 'px', '--colw': d.colW + 'px' }}>
+        <div className="bkinner" style={{ width: L.width, height: L.height + Y0 }}>
+          <svg className="bklines" width={L.width} height={L.height} style={{ top: Y0 }} aria-hidden="true">
             {L.lines.map((ln, k) => {
               const on = ln.from && ln.to && path.has(ln.from) && path.has(ln.to);
               // Each line runs through the middle of the 1px divider between a box's two rows (see Match's top).
@@ -194,10 +203,10 @@ export function BracketPage({ id, embedded }) {
             // Conference labels at the top of each group in the widest round.
             const S = b.rounds.map((r) => Math.max(r.slots, r.games.length)); let sp = 0; S.forEach((n, i) => { if (n === Math.max(...S)) sp = i; });
             const per = S[sp] / t.seeded.length;
-            return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it ? <div key={grp} className="bkgrp" style={{ left: L.cols[sp].x, top: 30 + it.c - L.boxH / 2 - d.label - 2 }}>{grp}</div> : null; });
+            return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it ? <div key={grp} className="bkgrp" style={{ left: L.cols[sp].x, top: Y0 + it.c - L.boxH / 2 - d.label - 2 }}>{grp}</div> : null; });
           })() : null}
           {L.cols.map((c, i) => c.items.map((it, k) => (
-            <Match key={i + ':' + k} g={it.g} adv={it.adv} x={c.x} y={30 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
+            <Match key={i + ':' + k} g={it.g} adv={it.adv} x={c.x} y={Y0 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
           )))}
         </div>
       </div>
