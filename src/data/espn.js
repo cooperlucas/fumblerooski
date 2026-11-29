@@ -645,7 +645,8 @@ function standingGroups(data, lg) {
   // College conferences sometimes come split (SEC East / West, MAC East / West): fold those into one conference table.
   const all = (node) => [...(node.standings?.entries || []), ...(node.children || []).flatMap(all)];
   // The feed lists college teams by overall record; their conference finish is the "playoffSeed" stat.
-  const seedOf = (e) => Number((e.stats || []).find((x) => x.type === 'playoffseed' || (x.name === 'playoffSeed' && !String(x.type || '').includes('_')))?.value ?? NaN);
+  // Soccer tables come in no particular order and carry the place as "rank" instead.
+  const seedOf = (e) => Number((e.stats || []).find((x) => x.type === 'playoffseed' || (x.name === 'playoffSeed' && !String(x.type || '').includes('_')) || (L.sport === 'soccer' && x.name === 'rank'))?.value ?? NaN);
   const recPct = (r) => { const [w = 0, l = 0, t = 0] = String(r || '').split('-').map(Number); const g = w + l + t; return g ? (w + t / 2) / g : -1; };
   const bySeed = (a, b) => (Number.isFinite(a.seed) && Number.isFinite(b.seed) ? a.seed - b.seed : 0) || recPct(b.col2) - recPct(a.col2) || recPct(b.overall) - recPct(a.overall);
   const walk = (node, depth = 0) => {

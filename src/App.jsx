@@ -537,17 +537,61 @@ function LeagueScores({ lg, startDay }) {
 }
 
 /* ---------- Leagues ---------- */
+// A row you can swipe left to reveal one action (like Mail). A long swipe does it straight away. Tapping anywhere on an
+// open row closes it.
+function SwipeRow({ id, open, setOpen, on, label, sub, action, children }) {
+  const W = 92;
+  const st = useRef(null);
+  const [drag, setDrag] = useState(null);
+  const base = open === id ? -W : 0;
+  const x = drag ?? base;
+  const done = (fire) => { setDrag(null); setOpen(null); if (fire) action(); };
+  return (
+    <div className="swrow">
+      <button className={'swact' + (on ? '' : ' show')} tabIndex={open === id ? 0 : -1} onClick={() => done(true)} style={{ width: Math.max(W, -x) }}>
+        <b>{label}</b><small>{sub}</small>
+      </button>
+      <div className="swfront" style={{ transform: `translateX(${x}px)`, transition: drag == null ? 'transform .22s ease' : 'none' }}
+        onTouchStart={(e) => { const p = e.touches[0]; st.current = { x: p.clientX, y: p.clientY, axis: null, base, moved: false }; }}
+        onTouchMove={(e) => {
+          const s0 = st.current; if (!s0) return;
+          const p = e.touches[0], dx = p.clientX - s0.x, dy = p.clientY - s0.y;
+          if (!s0.axis && Math.hypot(dx, dy) > 8) s0.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+          if (s0.axis !== 'x') return;
+          s0.moved = true;
+          if (open !== id && open) setOpen(null);
+          setDrag(Math.min(0, Math.max(-window.innerWidth * 0.8, s0.base + dx)));
+        }}
+        onTouchEnd={() => {
+          const s0 = st.current; st.current = s0 && { ...s0, ended: true };
+          if (!s0 || s0.axis !== 'x') return;
+          const end = drag ?? base;
+          if (end < -window.innerWidth * 0.45) done(true);
+          else { setDrag(null); setOpen(end < -W / 2 ? id : null); }
+        }}
+        onClickCapture={(e) => {
+          if (st.current?.moved || open === id) { e.stopPropagation(); e.preventDefault(); if (!st.current?.moved) setOpen(null); }
+          st.current = null;
+        }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function Leagues() {
   const q = useDay(0);
   const count = (id) => (q.data?.games || []).filter((g) => g.lg === id).length;
   const prefs = useLeaguePrefs();
+  const [swiped, setSwiped] = useState(null); // the one row swiped open, if any
   return (
     <>
       <section className="sec">
         <H2>Leagues</H2>
         <div className="card">
-          {orderLeagues(prefs).map((l) => { const n = count(l.id), season = q.data?.seasons?.[l.id]; return (
-            <button key={l.id} className="lrow" onClick={() => go(`league/${l.id}`)}>
+          {orderLeagues(prefs).map((l) => { const n = count(l.id), season = q.data?.seasons?.[l.id], on = isLeagueOn(l.id, prefs); return (
+            <SwipeRow key={l.id} id={l.id} open={swiped} setOpen={setSwiped} on={on} label={on ? 'Hide' : 'Show'} sub={on ? 'from Scores' : 'on Scores'} action={() => toggleLeague(l.id)}>
+            <button className="lrow" onClick={() => go(`league/${l.id}`)}>
               <span className="blob" aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 12, background: l.color, color: '#0C1124', overflow: 'hidden', fontStretch: l.short.length > 4 ? '100%' : undefined, fontSize: l.short.length > 4 ? 9 : l.short.length > 3 ? 10 : 11 }}>{l.short}</span>
               <span className="nm">{l.name}<span className="sub">{n ? `${n} ${n === 1 ? 'game' : 'games'} today` : season || 'No games today'}</span></span>
               {/* Hidden on Scores: a tiny crossed-out eye. Tap it to show the league on Scores again. */}
@@ -557,7 +601,8 @@ function Leagues() {
                   <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12 C5 7.5 8.3 5.5 12 5.5 S19 7.5 21.5 12 C19 16.5 15.7 18.5 12 18.5 S5 16.5 2.5 12 Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M4 20 L20 4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
                 </span>)}
               <span className="chev" aria-hidden="true">›</span>
-            </button>); })}
+            </button>
+            </SwipeRow>); })}
         </div>
       </section>
       {liveTourneys().length ? (

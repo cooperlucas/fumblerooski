@@ -906,3 +906,12 @@ button.pick.date { cursor: pointer; }
 @media (min-width: 700px) and (pointer: coarse), (min-width: 1000px) {
   .bkr .nm, .bkr .sc { font-size: 14px; }
 }
+
+/* swipe-left rows (Leagues) */
+.swrow { position: relative; overflow: hidden; }
+.swrow + .swrow { border-top: 1px solid var(--rule); }
+.swfront { position: relative; z-index: 1; background: var(--panel); touch-action: pan-y; }
+.swact { position: absolute; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 0; background: var(--pink); color: #fff; }
+.swact.show { background: var(--teal); color: var(--on-accent); }
+.swact b { font-size: 14px; font-weight: 900; }
+.swact small { font-size: 10.5px; font-weight: 700; opacity: 0.85; }
