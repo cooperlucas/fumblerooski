@@ -2710,7 +2710,7 @@ export function clockOf(text) {
 export function pickClock(game, board) {
   if (!game || !board || game.state !== 'live' || board.state !== 'live') return game;
   // Football's game feed has timeouts used across the game but not what's left this half; the scoreboard knows.
-  if (board.timeouts && !game.timeouts?.away && !game.timeouts?.home) game = { ...game, timeouts: board.timeouts };
+  if (board.timeouts && !game.timeoutsBad && !game.timeouts?.away && !game.timeouts?.home) game = { ...game, timeouts: board.timeouts };
   const a = clockOf(game.statusText), b = clockOf(board.statusText);
   if (!a || !b || a.per !== b.per || Math.abs(a.secs - b.secs) <= 120) return game;
   return { ...game, statusText: board.statusText };
@@ -2747,7 +2747,10 @@ export function gameFromSummary(lg, id, data) {
     if (half2 && src.length) {
       const used = (tid) => new Set(src.filter((x) => Number(x.period?.number) >= 3 && /^timeout$/i.test(String(x.type?.text || '')) && String(x.team?.id || x.start?.team?.id || '') === String(tid)).map((x) => x.id || x.sequenceNumber || x.text)).size;
       const mk = (tid) => ({ left: /halftime/i.test(game.statusText || '') && Number(game.period) < 3 ? 3 : Math.max(0, 3 - used(tid)), total: 3 });
-      game.timeouts = { away: mk(game.away.id), home: mk(game.home.id) };
+      // The feed sometimes files TV and official timeouts under a team (seven "Alabama" timeouts in one half). More than
+      // three in a half can't be real, and then no count from the feed can be trusted: show no dots rather than wrong ones.
+      if (Math.max(used(game.away.id), used(game.home.id)) > 3) { game.timeouts = null; game.timeoutsBad = true; }
+      else game.timeouts = { away: mk(game.away.id), home: mk(game.home.id) };
     }
   }
   const started = game.state === 'live' || game.state === 'final';
