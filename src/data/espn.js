@@ -35,7 +35,18 @@ function url(base, lg, path, params) {
   const q = new URLSearchParams(params || {}).toString();
   return `${base}/${L.sport}/${L.slug}${path}${q ? '?' + q : ''}`;
 }
-const get = async (u) => scrub(await fetcher(u));
+// Two screens asking for the same thing at once (the ticker and the page, say) share one download, and an answer stays
+// good for a few seconds (the feed itself only changes about every 10).
+const recent = new Map(); // url -> { at, p }
+const get = (u) => {
+  const hit = recent.get(u);
+  if (hit && Date.now() - hit.at < 5000) return hit.p;
+  const p = fetcher(u).then(scrub);
+  recent.set(u, { at: Date.now(), p });
+  p.catch(() => recent.delete(u));
+  if (recent.size > 200) { const cut = Date.now() - 5000; for (const [k, v] of recent) if (v.at < cut) recent.delete(k); }
+  return p;
+};
 
 /* ---------- small helpers ---------- */
 const hexOk = (h) => /^[0-9a-f]{6}$/i.test(String(h || ''));

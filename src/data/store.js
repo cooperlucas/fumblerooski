@@ -137,8 +137,19 @@ export function useQuery(key, fn, refresh) {
 export const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 export const dayOffset = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
 
+// Each league keeps its own clock: one league with a live game no longer makes every other league (or one in its
+// offseason) download its whole board again every 30 seconds. The day polls often; only leagues that are due refetch.
+const boardDue = new Map(); // 'lg:day' -> { at, due, value }
+function leagueBoard(lg, day) {
+  const k = `${lg}:${day}`, hit = boardDue.get(k);
+  if (hit && Date.now() < hit.due) return Promise.resolve(hit.value);
+  return getScoreboard(lg, day).then((value) => {
+    boardDue.set(k, { at: Date.now(), due: Date.now() + Math.max(15000, boardRefresh(value) - 2000), value });
+    return value;
+  });
+}
 export async function loadDay(day) {
-  const res = await Promise.allSettled(LEAGUES.map((l) => getScoreboard(l.id, day)));
+  const res = await Promise.allSettled(LEAGUES.map((l) => leagueBoard(l.id, day)));
   const ok = res.filter((r) => r.status === 'fulfilled');
   if (!ok.length) throw res[0].reason; // every league failed: surface it instead of showing an empty day
   return {
