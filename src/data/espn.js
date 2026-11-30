@@ -1130,7 +1130,13 @@ function normCareer(d) {
 }
 
 // One team's name and colors by id (a player's old team). The league team list is blocked for browsers, this is not.
+// (The site feed's single-team read sends no browser permission header, so phones can't use it; the core API's can.)
 export async function getTeamLite(lg, id) {
+  const L = LEAGUE[lg];
+  try {
+    const d = await get(`https://sports.core.api.espn.com/v2/sports/${L.sport}/leagues/${L.slug}/teams/${encodeURIComponent(id)}?lang=en&region=us`);
+    if (d?.id) return normTeam(d, lg);
+  } catch { /* try the site feed (works outside a browser) */ }
   const d = await get(url(SITE, lg, `/teams/${encodeURIComponent(id)}`));
   return d.team?.id ? normTeam(d.team, lg) : null;
 }
@@ -1173,7 +1179,11 @@ export async function getPlayer(lg, id) {
   if (LEAGUE[lg]?.college && (fake || !school)) {
     const last = career.flatMap((c) => c.rows).filter((r) => r.teamId).sort((x, y) => y.year - x.year)[0];
     if (last && last.teamId !== school?.id) {
-      try { school = (await getTeamLite(lg, last.teamId)) || school; } catch { /* keep what the feed listed */ }
+      // The stats read already carries his schools; else look the school up.
+      const tv = stats.status === 'fulfilled' ? stats.value.teams : null;
+      const hit = (Array.isArray(tv) ? tv : Object.values(tv || {})).find((t) => String(t?.id) === last.teamId);
+      if (hit) school = normTeam(hit, lg);
+      else { try { school = (await getTeamLite(lg, last.teamId)) || school; } catch { /* keep what the feed listed */ } }
     }
   }
   const sum = a.statsSummary || {};

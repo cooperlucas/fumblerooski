@@ -3335,9 +3335,10 @@ function Search() {
                 <div className="ftiles">
                   {favs.map((t) => { const ln = tileLine(t, tileGames); return (
                     <button key={favKey(t)} className="ftile" onClick={() => { tapped.current = true; go(`team/${t.lg}/${t.id}`); }}>
+                      <span className="flg">{LEAGUE[t.lg]?.short}</span>
                       <Blob team={t} size={46} radius={13} />
                       <span className="fnm">{t.name}</span>
-                      <span className={'fln' + (ln?.live ? ' live' : '')}>{ln?.text || LEAGUE[t.lg]?.short || ''}</span>
+                      <span className={'fln' + (ln?.live ? ' live' : '')}>{ln?.text || '\u00a0'}</span>
                     </button>
                   ); })}
                 </div>
