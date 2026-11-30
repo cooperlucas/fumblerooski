@@ -2480,18 +2480,20 @@ function LiveRink({ ice, pbp, game, L, onAll, rink }) {
   const sideOf = (id) => (id === game.away.id ? 'away' : id === game.home.id ? 'home' : null);
   const [flash, setFlash] = useState(true);
   useEffect(() => { setFlash(true); const h = setTimeout(() => setFlash(false), 6000); return () => clearTimeout(h); }, [now?.id, pbp.length]);
+  // Between periods (intermission, or the period just ended) the ice is empty: no last shot, lamp or save ring left on it.
+  const onBreak = /intermission|\bint\b|end of|halftime/i.test(game.statusText || '') || /period end|end of/i.test(`${now?.type || ''} ${now?.text || ''}`);
   const sog = (t) => ice.filter((s) => s.teamId === t.id && s.kind !== 'miss').length;
   const nowT = now && sideOf(now.teamId) ? game[sideOf(now.teamId)] : null;
   const head = now ? playHead(now, L) : '';
   const lc = last ? cc[sideOf(last.teamId)].main : null;
   // The goal light: on while a goal is one of the three newest plays, over the net it went into.
-  const g3 = recent.slice(0, 3).find((p) => p.scoring);
+  const g3 = onBreak ? null : recent.slice(0, 3).find((p) => p.scoring);
   const goalSide = g3 ? sideOf(g3.teamId) : null;
   // Away defends the left net, home the right one.
   const netX = (sd) => (sd === 'away' ? 11 : 189) * K;
   const pp = rink?.pp || null, ppT = pp ? game[pp.side] : null, shortSide = pp ? (pp.side === 'away' ? 'home' : 'away') : null;
   // The save pulse: the newest shot was stopped point-blank.
-  const bigSave = last && last.kind === 'save' && Math.hypot(89 - Math.abs(last.x), last.y) <= 15 ? (sideOf(last.teamId) === 'away' ? 'home' : 'away') : null; // a stop from within about 15 feet of the net
+  const bigSave = !onBreak && last && last.kind === 'save' && Math.hypot(89 - Math.abs(last.x), last.y) <= 15 ? (sideOf(last.teamId) === 'away' ? 'home' : 'away') : null; // a stop from within about 15 feet of the net
   return (
     <section className="sec">
       <div className="card livecourt">
@@ -2527,7 +2529,7 @@ function LiveRink({ ice, pbp, game, L, onAll, rink }) {
               <rect x="-9" y="5" width="18" height="4" rx="1.5" fill="#0C1124" />
             </g>
           ) : null}
-          {last ? (
+          {last && !onBreak ? (
             <g key={ice.length} className="pop">
               {last.kind === 'goal'
                 ? <><rect x={X(last.x) - 11} y={Y(last.y) - 11} width="22" height="22" fill="#FFBE2E" stroke="#0C1124" strokeWidth="2.4" transform={`rotate(45 ${X(last.x)} ${Y(last.y)})`} /><circle cx={X(last.x)} cy={Y(last.y)} r="5" fill={lc} stroke="#0C1124" strokeWidth="1.6" /></>
