@@ -1433,7 +1433,7 @@ function PlayerPage({ lg, id, season: startYr = '' }) {
                 {season.map((c) => (
                   <div className="card pad" key={c.key + c.title} style={{ marginTop: 12 }}>
                     <div className="ptitle">{c.row.season} {c.title}</div>
-                    <div className="kv">{c.labels.map((l, i) => <div key={i}><span>{l}</span><b>{pct1(l, c.row.stats[i] ?? '')}</b></div>)}</div>
+                    <div className="kv">{c.labels.map((l, i) => { const g = c.spans?.length ? c.spans.flatMap((x) => Array(x.count).fill(x.title))[i] : ''; return <div key={i}><span>{g ? `${g} ${l}` : l}</span><b>{pct1(l, c.row.stats[i] ?? '')}</b></div>; })}</div>
                   </div>
                 ))}
                 {(picked || !d.summary.items.length) && !season.length ? <Empty>{d.missing.career ? 'Season stats did not load. Try again in a bit.' : 'No stats on record for this season.'}</Empty> : null}
@@ -1467,7 +1467,10 @@ function PlayerPage({ lg, id, season: startYr = '' }) {
               career.length ? career.map((c) => (
                 <div className="card pbox" key={c.key + c.title} style={{ marginTop: 12 }}>
                   <table>
-                    <thead><tr><th scope="col" className="who">{c.title}</th>{c.labels.map((l, i) => <th scope="col" key={i}>{l}</th>)}</tr></thead>
+                    <thead>
+                      {c.spans?.length ? <tr className="span"><th className="who" />{c.spans.map((x, i) => <th key={i} colSpan={x.count}>{x.title}</th>)}</tr> : null}
+                      <tr><th scope="col" className="who">{c.title}</th>{c.labels.map((l, i) => <th scope="col" key={i}>{l}</th>)}</tr>
+                    </thead>
                     <tbody>
                       {c.rows.map((r, i) => <tr key={r.season + r.team + i}><th scope="row" className="who">{r.season}{r.team && r.team !== p.team?.abbr ? <small className="was"> {r.team}</small> : null}</th>{c.labels.map((l, j) => <td key={j}>{pct1(l, r.stats[j] ?? '')}</td>)}</tr>)}
                       {c.totals ? <tr className="tot"><th scope="row" className="who">Career</th>{c.labels.map((l, j) => <td key={j}>{pct1(l, c.totals[j] ?? '')}</td>)}</tr> : null}

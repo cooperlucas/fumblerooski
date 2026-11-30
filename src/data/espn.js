@@ -1102,11 +1102,21 @@ function trimKicking(g, names) {
 export async function getGamelog(lg, id, season) {
   return normGamelog(await get(url(COMMON, lg, `/athletes/${encodeURIComponent(id)}/gamelog`, season ? { season: String(season) } : {})));
 }
+// Football's returning table runs punt returns and kick returns side by side with the same labels (ATT YDS TD ... ATT YDS TD).
+// Name each run: [{ title: '', count: 1 } (games), { title: 'Punt', count: 5 }, { title: 'Kick', count: 5 }], or [] when there's only one kind.
+function groupSpans(names) {
+  const kind = (n) => (/punt/i.test(n) ? 'Punt' : /kick/i.test(n) ? 'Kick' : '');
+  if (!names.some((n) => kind(n) === 'Punt') || !names.some((n) => kind(n) === 'Kick')) return [];
+  const out = [];
+  names.forEach((n) => { const t = kind(n), last = out[out.length - 1]; if (last && last.title === t) last.count++; else out.push({ title: t, count: 1 }); });
+  return out;
+}
 function normCareer(d) {
   return (d?.categories || []).map((c) => ({
     key: String(c.name || ''), title: shortTitle(c.displayName || c.name || ''),
     labels: (c.labels || []).map((l) => cleanText(l)),
     names: (c.names || []).map((n) => String(n || '')), // the feed's stat keys, matching the headline tiles' keys
+    spans: /return/i.test(String(c.name || '')) ? groupSpans((c.names || []).map((n) => String(n || ''))) : [],
     rows: (c.statistics || []).map((x) => ({
       year: Number(x.season?.year) || 0,
       season: String(x.season?.displayName || x.season?.year || ''),
