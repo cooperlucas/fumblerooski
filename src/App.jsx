@@ -549,7 +549,7 @@ function SwipeRow({ id, open, setOpen, on, label, sub, action, children }) {
   return (
     <div className="swrow">
       <button className={'swact' + (on ? '' : ' show')} tabIndex={open === id ? 0 : -1} onClick={() => done(true)} style={{ width: Math.max(W, -x) }}>
-        <b>{label}</b><small>{sub}</small>
+        <b>{label}</b>{sub ? <small>{sub}</small> : null}
       </button>
       <div className="swfront" style={{ transform: `translateX(${x}px)`, transition: drag == null ? 'transform .22s ease' : 'none' }}
         onTouchStart={(e) => { const p = e.touches[0]; st.current = { x: p.clientX, y: p.clientY, axis: null, base, moved: false }; }}
@@ -3354,7 +3354,7 @@ function Search() {
                 <div className="rechead"><H2>Recent</H2>{recents.length ? <button onClick={clearRecents}>Clear all</button> : null}</div>
                 {recents.length ? (
                   <div className="card">{recents.map((r) => (
-                    <SwipeRow key={r.key} id={r.key} open={swiped} setOpen={setSwiped} on label="Remove" sub="from recent" action={() => removeRecent(r.key)}>
+                    <SwipeRow key={r.key} id={r.key} open={swiped} setOpen={setSwiped} on label="Clear" sub="" action={() => removeRecent(r.key)}>
                       <button className="lrow" onClick={() => openRecent(r)}>
                         {r.kind === 'team' ? <Blob team={{ id: r.id, lg: r.lg, name: r.short, abbr: r.abbr, color: r.color, color2: r.color2 }} size={34} radius={10} />
                           : r.kind === 'league' ? <span className="blob" aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, background: LEAGUE[r.id]?.color, color: '#0C1124', fontSize: 9 }}>{LEAGUE[r.id]?.short}</span>
