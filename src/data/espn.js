@@ -1348,7 +1348,9 @@ export async function searchPlayers(text) {
     if (!lg || !id || seen.has(lg + id)) continue;
     seen.add(lg + id);
     const rel = (it.teamRelationships || [])[0];
-    out.push({ id, lg, name: cleanText(it.displayName || it.name || ''), team: cleanText(rel?.displayName || rel?.core?.displayName || it.subtitle || it.description || '') });
+    const tm = rel?.core?.id ? normTeam(rel.core, lg) : null;
+    out.push({ id, lg, name: cleanText(it.displayName || it.name || ''), team: cleanText(rel?.displayName || rel?.core?.displayName || it.subtitle || it.description || ''),
+      jersey: String(it.jersey ?? '').replace(/[^\d]/g, '').slice(0, 2), color: tm?.color || '', pos: String(it.position?.abbreviation || it.position?.name || '').slice(0, 3) });
   }
   return out.filter((p) => p.name);
 }

@@ -3232,6 +3232,11 @@ function Appearance() {
 }
 
 /* ---------- Search ---------- */
+// A player's number on his team's color (his position when the feed has no number).
+const PlayerChip = ({ p }) => {
+  const c = p.color || 'var(--chip)';
+  return <span className="jersey" aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, fontSize: 13, background: c, color: p.color ? inkOn(p.color) : 'var(--mute)' }}>{p.jersey || p.pos || '·'}</span>;
+};
 // Settings: keep recent searches or not (off also clears them).
 function SearchHistoryRow() {
   const [on, setOn] = useState(recentsOn);
@@ -3353,7 +3358,7 @@ function Search() {
                       <button className="lrow" onClick={() => openRecent(r)}>
                         {r.kind === 'team' ? <Blob team={{ id: r.id, lg: r.lg, name: r.short, abbr: r.abbr, color: r.color, color2: r.color2 }} size={34} radius={10} />
                           : r.kind === 'league' ? <span className="blob" aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, background: LEAGUE[r.id]?.color, color: '#0C1124', fontSize: 9 }}>{LEAGUE[r.id]?.short}</span>
-                          : r.kind === 'player' ? <span className="rico" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg></span>
+                          : r.kind === 'player' ? (r.color || r.jersey ? <PlayerChip p={r} /> : <span className="rico" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg></span>)
                           : <span className="rico" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg></span>}
                         <span className="nm">{r.kind === 'query' ? `"${r.text}"` : r.name}{r.kind !== 'query' ? <span className="sub">{r.kind === 'team' ? `Team · ${LEAGUE[r.lg]?.short || ''}` : r.kind === 'player' ? [r.team, LEAGUE[r.lg]?.short].filter(Boolean).join(' · ') : 'League'}</span> : null}</span>
                       </button>
@@ -3372,8 +3377,8 @@ function Search() {
               <section className="sec" style={{ marginTop: 14 }}>
                 <H2>Players</H2>
                 <div className="card">{players.map((p) => (
-                  <button key={p.lg + p.id} className="lrow" onClick={() => open({ kind: 'player', key: `p:${p.lg}:${p.id}`, lg: p.lg, id: p.id, name: p.name, team: p.team || '' }, `player/${p.lg}/${p.id}`)}>
-                    <span className="nm">{p.name}{p.team ? <span className="sub">{p.team}</span> : null}</span><LgTag lg={p.lg} />
+                  <button key={p.lg + p.id} className="lrow" onClick={() => open({ kind: 'player', key: `p:${p.lg}:${p.id}`, lg: p.lg, id: p.id, name: p.name, team: p.team || '', jersey: p.jersey || '', color: p.color || '', pos: p.pos || '' }, `player/${p.lg}/${p.id}`)}>
+                    <PlayerChip p={p} /><span className="nm">{p.name}{p.team ? <span className="sub">{p.team}</span> : null}</span><LgTag lg={p.lg} />
                   </button>
                 ))}</div>
               </section>
