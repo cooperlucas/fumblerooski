@@ -1114,7 +1114,8 @@ function groupSpans(names) {
 function normCareer(d) {
   return (d?.categories || []).map((c) => ({
     key: String(c.name || ''), title: shortTitle(c.displayName || c.name || ''),
-    labels: (c.labels || []).map((l) => cleanText(l)),
+    // Returns: "RET" reads better than "ATT", and the kick side's "KRFC" is just a fair catch under its Kick header.
+    labels: (c.labels || []).map((l) => cleanText(l)).map((l) => (/return/i.test(String(c.name || '')) ? (l === 'ATT' ? 'RET' : /^[KP]RFC$/.test(l) ? 'FC' : l) : l)),
     names: (c.names || []).map((n) => String(n || '')), // the feed's stat keys, matching the headline tiles' keys
     spans: /return/i.test(String(c.name || '')) ? groupSpans((c.names || []).map((n) => String(n || ''))) : [],
     rows: (c.statistics || []).map((x) => ({
@@ -1167,13 +1168,12 @@ export async function getPlayer(lg, id) {
   // A college record can list a conference as the player's "team" ("American" for a Stephen F. Austin receiver). When the listed team
   // isn't a school we know, use the school on his latest stats row instead.
   let school = a.team?.id ? normTeam(a.team, lg) : null;
-  if (LEAGUE[lg]?.college) {
+  // A real school comes with a mascot name and logos; a conference listed as the team ("American") has neither.
+  const fake = a.team?.id && !a.team.name && !(a.team.logos || []).length;
+  if (LEAGUE[lg]?.college && (fake || !school)) {
     const last = career.flatMap((c) => c.rows).filter((r) => r.teamId).sort((x, y) => y.year - x.year)[0];
-    if (last && (!school || school.id !== last.teamId)) {
-      try {
-        const teams = await listTeams(lg);
-        if (!school || !teams.some((t) => t.id === school.id)) school = teams.find((t) => t.id === last.teamId) || school;
-      } catch { /* keep what the feed listed */ }
+    if (last && last.teamId !== school?.id) {
+      try { school = (await getTeamLite(lg, last.teamId)) || school; } catch { /* keep what the feed listed */ }
     }
   }
   const sum = a.statsSummary || {};

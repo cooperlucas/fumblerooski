@@ -46,6 +46,25 @@ export function useFavs() {
 }
 export const isFavGame = (g, set) => set.has(`${g.lg}:${g.home.id}`) || set.has(`${g.lg}:${g.away.id}`);
 
+/* ---------- recent searches: what you opened from search, and searches you typed but didn't tap through ---------- */
+// On this device only. Newest first, at most 10. Items: { kind: 'team' | 'player' | 'league' | 'query', key, ...display bits }.
+const RECENT_MAX = 10;
+let recents = ls.get('fr.recent.v1', []);
+let recentOn = ls.get('fr.recent.on', true) !== false;
+const recSubs = new Set();
+const recEmit = () => { ls.set('fr.recent.v1', recents); recSubs.forEach((f) => f()); };
+export function useRecents() {
+  return useSyncExternalStore((cb) => { recSubs.add(cb); return () => recSubs.delete(cb); }, () => recents, () => recents);
+}
+export function addRecent(item) {
+  if (!recentOn || !item?.key) return;
+  recents = [item, ...recents.filter((x) => x.key !== item.key)].slice(0, RECENT_MAX); recEmit();
+}
+export function removeRecent(key) { recents = recents.filter((x) => x.key !== key); recEmit(); }
+export function clearRecents() { recents = []; recEmit(); }
+export const recentsOn = () => recentOn;
+export function setRecentsOn(on) { recentOn = !!on; ls.set('fr.recent.on', recentOn); if (!recentOn) clearRecents(); else recSubs.forEach((f) => f()); }
+
 /* ---------- league settings: which leagues show on Scores and the ticker, and in what order ---------- */
 // A league that is off still lives in the Leagues tab and search, and a pinned team's games always show.
 let leaguePrefs = ls.get('fr.leagues.v1', { order: [], off: [] });

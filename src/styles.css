@@ -931,3 +931,19 @@ button.pick.date { cursor: pointer; }
 .lrow.tsub .nm { font-size: 14px; }
 .tchev { display: inline-block; transition: transform .2s; }
 .tchev.on { transform: rotate(90deg); }
+
+/* Search: your teams as sideways tiles, and recent searches */
+.ftiles { display: flex; gap: 10px; overflow-x: auto; margin: 10px -18px 0; padding: 0 18px 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.ftiles::-webkit-scrollbar { display: none; }
+.ftile { flex: none; width: 86px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 10px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); font-family: var(--font); }
+.ftile .fnm { font-size: 12px; font-weight: 800; color: var(--soft); max-width: 78px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ftile .fln { font-size: 10.5px; font-weight: 800; color: var(--mute); white-space: nowrap; letter-spacing: 0.02em; }
+.ftile .fln.live { color: var(--pink); }
+.rechead { display: flex; align-items: center; justify-content: space-between; }
+.rechead button { border: 0; background: none; color: var(--yellow); font: 800 12px var(--font); letter-spacing: 0.03em; padding: 6px 0; }
+.rico { width: 34px; height: 34px; flex: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--chip); color: var(--mute); }
+.recempty { margin: 10px 2px 0; font-size: 13px; color: var(--dim); }
+.tgl { margin-left: auto; flex: none; width: 44px; height: 26px; border-radius: 13px; background: var(--chip); border: 1px solid var(--line); position: relative; transition: background .2s; }
+.tgl i { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--mute); transition: transform .2s, background .2s; }
+.tgl.on { background: var(--teal); border-color: var(--teal); }
+.tgl.on i { transform: translateX(18px); background: #fff; }

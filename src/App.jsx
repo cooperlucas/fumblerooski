@@ -3,7 +3,7 @@ import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disa
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEAGUES, LEAGUE } from './data/leagues.js';
 import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK } from './data/espn.js';
-import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues } from './data/store.js';
+import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
 import { BracketPage, TourneyBar, GameBracketLink, liveTourneys, Trophy, bracketHref } from './Bracket.jsx';
@@ -3110,6 +3110,7 @@ function Settings() {
         <H2>More</H2>
         <div className="card">
           {FEEDBACK_EMAIL ? <a className="lrow" href={feedbackHref()}><span className="nm">Send feedback<span className="sub">Bugs, ideas, a league you want</span></span><span className="chev" aria-hidden="true">›</span></a> : null}
+          <SearchHistoryRow />
           <button className="lrow" onClick={() => go('welcome')}><span className="nm">Pick your teams<span className="sub">Pin teams to the top of Scores</span></span><span className="chev" aria-hidden="true">›</span></button>
           <a className="lrow" href="./privacy.html"><span className="nm">Privacy<span className="sub">We collect nothing. Here's the detail.</span></span><span className="chev" aria-hidden="true">›</span></a>
           <button className="lrow" onClick={() => go('about')}><span className="nm">About Fumblerooski</span><span className="chev" aria-hidden="true">›</span></button>
@@ -3231,6 +3232,37 @@ function Appearance() {
 }
 
 /* ---------- Search ---------- */
+// Settings: keep recent searches or not (off also clears them).
+function SearchHistoryRow() {
+  const [on, setOn] = useState(recentsOn);
+  return (
+    <button className="lrow" role="switch" aria-checked={on} onClick={() => { setRecentsOn(!on); setOn(!on); }}>
+      <span className="nm">Search history<span className="sub">{on ? 'Recent searches show under the search box' : 'Off. Nothing is kept'}</span></span>
+      <span className={'tgl' + (on ? ' on' : '')} aria-hidden="true"><i /></span>
+    </button>
+  );
+}
+// One pinned team's tile line: a live game, else a game today or one that just ended, else the next one.
+function tileLine(t, games) {
+  const mine = games.filter((g) => g.lg === t.lg && (g.home.id === t.id || g.away.id === t.id));
+  const live = mine.find((g) => g.state === 'live');
+  if (live) return { text: shortStatus(statusLabel(live)).replace(/ - /, ' ').toUpperCase(), live: true };
+  const now = Date.now();
+  const last = mine.filter((g) => g.state === 'final' && now - Date.parse(g.date) < 3 * 86400000).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
+  const next = mine.filter((g) => g.state === 'pre' && Date.parse(g.date) > now - 3600000).sort((a, b) => Date.parse(a.date) - Date.parse(b.date))[0];
+  const today = next && new Date(next.date).toDateString() === new Date().toDateString();
+  if (last && !today) {
+    const me = last.home.id === t.id ? last.home : last.away, them = me === last.home ? last.away : last.home;
+    const a = Number(me.score), b = Number(them.score);
+    return { text: `${a > b ? 'W' : a < b ? 'L' : 'T'} ${a}-${b}` };
+  }
+  if (next) {
+    const d = new Date(next.date);
+    const when = today ? fmtTime(next.date) : Date.parse(next.date) - now < 6 * 86400000 ? `${d.toLocaleDateString([], { weekday: 'short' })} ${fmtTime(next.date)}` : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return { text: when.replace(/:00(?=\s?[AP]M)/i, '').replace(/\s?([AP])M/i, (m, x) => x.toLowerCase()) };
+  }
+  return null;
+}
 function Search() {
   const [text, setText] = useState('');
   const q0 = useQuery('teams:all', loadAllTeams, () => 0);
@@ -3262,8 +3294,26 @@ function Search() {
     return () => { clearTimeout(h); clearTimeout(h2); };
   }, [hits]);
   const leagues = term ? LEAGUES.filter((l) => l.name.toLowerCase().includes(term) || l.short.toLowerCase().includes(term)) : [];
+  const recents = useRecents();
+  const [swiped, setSwiped] = useState(null);
+  // Your teams' latest and next games for the tiles (the same read Scores uses for Your Teams).
+  const fkey = favs.map(favKey).sort().join(',');
+  const fg = useQuery(favs.length ? `upcoming:${fkey}` : null,
+    async () => (await Promise.all(favs.map((f) => getTeamGames(f.lg, f.id).catch(() => [])))).flat(), () => 600000);
+  const today = useDay(0);
+  const tileGames = useMemo(() => [...(today.data?.games || []), ...(fg.data || [])], [today.data, fg.data]);
+  // A typed search counts once you've stopped on it (tapped search, or left with words in the box and nothing tapped).
+  const typed = useRef('');
+  const tapped = useRef(false);
+  useEffect(() => { typed.current = text.trim(); }, [text]);
+  useEffect(() => () => { const t = typed.current; if (t.length >= 3 && !tapped.current) addRecent({ kind: 'query', key: 'q:' + t.toLowerCase(), text: t }); }, []);
+  const open = (item, to) => { tapped.current = true; addRecent(item); go(to); };
+  const openRecent = (r) => {
+    if (r.kind === 'query') { setText(r.text); document.getElementById('search-box')?.focus(); return; }
+    open(r, r.kind === 'team' ? `team/${r.lg}/${r.id}` : r.kind === 'player' ? `player/${r.lg}/${r.id}` : `league/${r.id}`);
+  };
   const TeamRow = ({ t }) => (
-    <button className="lrow" onClick={() => go(`team/${t.lg}/${t.id}`)}>
+    <button className="lrow" onClick={() => open({ kind: 'team', key: `t:${t.lg}:${t.id}`, lg: t.lg, id: t.id, name: t.full || t.name, short: t.name, abbr: t.abbr, color: t.color, color2: t.color2 }, `team/${t.lg}/${t.id}`)}>
       <Blob team={t} size={36} radius={10} /><span className="nm">{t.full || t.name}{t.div ? <span className="sub">{t.div}</span> : null}</span><LgTag lg={t.lg} />
     </button>
   );
@@ -3272,24 +3322,56 @@ function Search() {
       <SubHeader>
         <label className="search">
           <span style={{ position: 'absolute', left: -9999 }}>Search teams, players and leagues</span>
-          <input id="search-box" autoFocus type="search" enterKeyHint="search" placeholder="Teams, players, leagues" value={text} onChange={(e) => setText(e.target.value)} />
+          <input id="search-box" autoFocus type="search" enterKeyHint="search" placeholder="Teams, players, leagues" value={text} onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && text.trim().length >= 2) { addRecent({ kind: 'query', key: 'q:' + text.trim().toLowerCase(), text: text.trim() }); e.currentTarget.blur(); } }} />
         </label>
       </SubHeader>
       <Page>
         {!term ? (
           <>
-            {favs.length ? <section className="sec"><H2>Your Teams</H2><div className="card">{favs.map((t) => <TeamRow key={favKey(t)} t={{ ...t, full: t.name }} />)}</div></section> : null}
-            <Empty>Type a team, player or league.</Empty>
+            {favs.length ? (
+              <section className="sec">
+                <H2>Your Teams</H2>
+                <div className="ftiles">
+                  {favs.map((t) => { const ln = tileLine(t, tileGames); return (
+                    <button key={favKey(t)} className="ftile" onClick={() => { tapped.current = true; go(`team/${t.lg}/${t.id}`); }}>
+                      <Blob team={t} size={46} radius={13} />
+                      <span className="fnm">{t.name}</span>
+                      <span className={'fln' + (ln?.live ? ' live' : '')}>{ln?.text || LEAGUE[t.lg]?.short || ''}</span>
+                    </button>
+                  ); })}
+                </div>
+              </section>
+            ) : null}
+            {recentsOn() ? (
+              <section className="sec">
+                <div className="rechead"><H2>Recent</H2>{recents.length ? <button onClick={clearRecents}>Clear all</button> : null}</div>
+                {recents.length ? (
+                  <div className="card">{recents.map((r) => (
+                    <SwipeRow key={r.key} id={r.key} open={swiped} setOpen={setSwiped} on label="Remove" sub="from recent" action={() => removeRecent(r.key)}>
+                      <button className="lrow" onClick={() => openRecent(r)}>
+                        {r.kind === 'team' ? <Blob team={{ id: r.id, lg: r.lg, name: r.short, abbr: r.abbr, color: r.color, color2: r.color2 }} size={34} radius={10} />
+                          : r.kind === 'league' ? <span className="blob" aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 10, background: LEAGUE[r.id]?.color, color: '#0C1124', fontSize: 9 }}>{LEAGUE[r.id]?.short}</span>
+                          : r.kind === 'player' ? <span className="rico" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg></span>
+                          : <span className="rico" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg></span>}
+                        <span className="nm">{r.kind === 'query' ? `"${r.text}"` : r.name}{r.kind !== 'query' ? <span className="sub">{r.kind === 'team' ? `Team · ${LEAGUE[r.lg]?.short || ''}` : r.kind === 'player' ? [r.team, LEAGUE[r.lg]?.short].filter(Boolean).join(' · ') : 'League'}</span> : null}</span>
+                      </button>
+                    </SwipeRow>
+                  ))}</div>
+                ) : <p className="recempty">Teams and players you open from search show up here.</p>}
+              </section>
+            ) : null}
+            {!favs.length && !recentsOn() ? <Empty>Type a team, player or league.</Empty> : null}
           </>
         ) : q.loading && !q.data && !players.length && !playersBusy && !leagues.length ? <Loading /> : q.error && !q.data && !players.length && !playersBusy ? <Problem error={q.error} retry={q.reload} /> : !hits.length && !q.loading && !leagues.length && !players.length && !playersBusy ? <Empty>Nothing matches "{text.trim()}".</Empty> : (
           <>
-            {leagues.length ? <div className="card">{leagues.map((l) => <button key={l.id} className="lrow" onClick={() => go(`league/${l.id}`)}><span className="blob" aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, background: l.color, color: '#0C1124', fontSize: 9 }}>{l.short}</span><span className="nm">{l.name}</span><span className="chev" aria-hidden="true">›</span></button>)}</div> : null}
+            {leagues.length ? <div className="card">{leagues.map((l) => <button key={l.id} className="lrow" onClick={() => open({ kind: 'league', key: `l:${l.id}`, id: l.id, name: l.name }, `league/${l.id}`)}><span className="blob" aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, background: l.color, color: '#0C1124', fontSize: 9 }}>{l.short}</span><span className="nm">{l.name}</span><span className="chev" aria-hidden="true">›</span></button>)}</div> : null}
             {hits.length ? <div className="card">{hits.map((t) => <TeamRow key={favKey(t)} t={t} />)}</div> : null}
             {players.length ? (
               <section className="sec" style={{ marginTop: 14 }}>
                 <H2>Players</H2>
                 <div className="card">{players.map((p) => (
-                  <button key={p.lg + p.id} className="lrow" onClick={() => go(`player/${p.lg}/${p.id}`)}>
+                  <button key={p.lg + p.id} className="lrow" onClick={() => open({ kind: 'player', key: `p:${p.lg}:${p.id}`, lg: p.lg, id: p.id, name: p.name, team: p.team || '' }, `player/${p.lg}/${p.id}`)}>
                     <span className="nm">{p.name}{p.team ? <span className="sub">{p.team}</span> : null}</span><LgTag lg={p.lg} />
                   </button>
                 ))}</div>
