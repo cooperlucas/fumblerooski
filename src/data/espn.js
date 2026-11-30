@@ -1154,13 +1154,25 @@ export async function getPlayer(lg, id) {
     if (need.some((r) => !known.has(r.teamId))) { try { (await listTeams(lg)).forEach((t) => { if (!known.has(t.id)) known.set(t.id, t.abbr); }); } catch { /* fall through to the slug */ } }
     need.forEach((r) => { r.team = known.get(r.teamId) || r.teamSlug.split('-')[0].slice(0, 8).toUpperCase(); });
   }
+  // A college record can list a conference as the player's "team" ("American" for a Stephen F. Austin receiver). When the listed team
+  // isn't a school we know, use the school on his latest stats row instead.
+  let school = a.team?.id ? normTeam(a.team, lg) : null;
+  if (LEAGUE[lg]?.college) {
+    const last = career.flatMap((c) => c.rows).filter((r) => r.teamId).sort((x, y) => y.year - x.year)[0];
+    if (last && (!school || school.id !== last.teamId)) {
+      try {
+        const teams = await listTeams(lg);
+        if (!school || !teams.some((t) => t.id === school.id)) school = teams.find((t) => t.id === last.teamId) || school;
+      } catch { /* keep what the feed listed */ }
+    }
+  }
   const sum = a.statsSummary || {};
   const born = a.displayBirthPlace || [a.birthPlace?.city, a.birthPlace?.state || a.birthPlace?.country].filter(Boolean).join(', ');
   return {
     player: {
       ...normPlayerLite({ ...a, id: a.id ?? id }, lg),
       posName: a.position?.displayName || '',
-      team: a.team?.id ? normTeam(a.team, lg) : null,
+      team: school,
       from: cleanText(born || ''),
       status: cleanText(a.status?.name && a.status.type !== 'active' ? a.status.name : ''),
     },
