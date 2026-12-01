@@ -266,9 +266,11 @@ export function normEvent(ev, lg) {
   const type = st.type || {};
   let state = type.state === 'in' ? 'live' : type.state === 'post' ? 'final' : 'pre';
   if (OFF.test(String(type.name || ''))) state = 'off';
+  // An "if necessary" playoff game that wasn't needed: the feed keeps it as Canceled once the series is decided. It never existed.
+  const ghost = /CANCEL/.test(String(type.name || '')) && !!(comp.series?.completed || /win|won|wins/i.test(String(comp.series?.summary || '')) || /if necessary/i.test(String(comp.notes?.[0]?.headline || '')));
   const date = comp.date || ev?.date || null;
   return playoffSeeds({
-    id: String(ev?.id ?? comp.id ?? ''), lg, date, state,
+    id: String(ev?.id ?? comp.id ?? ''), lg, date, state, ghost,
     // Short label from the feed ("Final/OT", "4:12 - 3rd", "Halftime"). Screens format kickoff times themselves.
     statusText: halves(lg, cleanText(type.shortDetail || type.detail || type.description || '')),
     // The feed gives undecided kickoff times a placeholder clock time; flag them so screens say TBD.
@@ -428,7 +430,7 @@ export async function getScoreboard(lg, day, week, div) {
   const wk = week ? { week: String(week.week), seasontype: String(week.type), ...(week.year ? { dates: String(week.year) } : {}) } : {};
   const dg = div ? (DIVISIONS[lg] || []).find((d) => d.id === div)?.groups?.[0] : null;
   const data = await get(url(SITE, lg, '/scoreboard', { ...(L.params || {}), ...(dg ? { groups: dg } : {}), ...(day ? { dates: day } : {}), ...wk }));
-  const games = (data.events || []).map((e) => normEvent(e, lg)).filter((g) => g.id && g.home.id && g.away.id);
+  const games = (data.events || []).map((e) => normEvent(e, lg)).filter((g) => g.id && g.home.id && g.away.id && !g.ghost);
   const Lg = data.leagues?.[0] || {};
   const cal = Lg.calendar || [];
   // Football's calendar is weeks; everyone else's is the list of dates that have games (used for the calendar dots).
@@ -469,7 +471,7 @@ async function dayBracket(t) {
       const g = normEvent(e, t.lg);
       const label = String(e.season?.slug || '').replace(/-{2,}/g, ' - ').replace(/-/g, ' ');
       return { ...g, seriesNote: g.note, note: label };
-    }).filter((g) => g.id && t.match.test(g.note));
+    }).filter((g) => g.id && !g.ghost && t.match.test(g.note));
     bracketDays.set(k, { at: Date.now(), games });
     return games;
   };
@@ -499,7 +501,7 @@ export async function getBracket(id) {
   if (t.fetch === 'days') return dayBracket(t);
   const res = await Promise.allSettled(t.weeks.map(([type, week]) => get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), groups: t.group, seasontype: String(type), week: String(week), limit: '300' }))));
   if (res.every((r) => r.status === 'rejected')) throw res[0].reason;
-  const games = res.flatMap((r) => (r.status === 'fulfilled' ? r.value.events || [] : [])).map((e) => normEvent(e, t.lg)).filter((g) => g.id);
+  const games = res.flatMap((r) => (r.status === 'fulfilled' ? r.value.events || [] : [])).map((e) => normEvent(e, t.lg)).filter((g) => g.id && !g.ghost);
   return buildBracket(t, games);
 }
 
@@ -507,7 +509,7 @@ export async function getBracket(id) {
 // that the main scoreboards leave out.
 export async function getTeamGames(lg, id) {
   const d = await get(url(SITE, lg, `/teams/${encodeURIComponent(id)}/schedule`));
-  return (d.events || []).map((e) => normEvent(e, lg)).filter((g) => g.id && g.home.id && g.away.id);
+  return (d.events || []).map((e) => normEvent(e, lg)).filter((g) => g.id && g.home.id && g.away.id && !g.ghost);
 }
 
 /* ---------- NBA Cup: group standings, worked out from the schedule (the feed has no Cup table) ---------- */
@@ -871,7 +873,7 @@ export async function getTeam(lg, id, season) {
   const seen = new Set();
   const events = [...(sched.status === 'fulfilled' ? (sched.value.events || []) : []), ...(post.status === 'fulfilled' ? (post.value.events || []) : [])]
     .filter((e) => e?.id && !seen.has(e.id) && seen.add(e.id));
-  const schedule = events.map((e) => normEvent(e, lg)).filter((g) => g.id).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const schedule = events.map((e) => normEvent(e, lg)).filter((g) => g.id && !g.ghost).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const current = Number(sched.status === 'fulfilled' && (sched.value.season?.year || sched.value.requestedSeason?.year)) || null;
   const shown = Number(sched.status === 'fulfilled' && sched.value.requestedSeason?.year) || current;
   // A past season: the team read only knows today's record, so count that season's from its finished games.
