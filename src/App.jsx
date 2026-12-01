@@ -732,7 +732,7 @@ function LeaguePage({ lg, focus, start, startDay, startTourney }) {
         <>
           {tourneys.length > 1 ? (
             <div className="filters">
-              <Picker label="Division" value={tid} onChange={setTid}>{tourneys.map((t) => <option key={t.id} value={t.id}>{(divs.find((d) => d.id === t.div)?.label || t.short) + ' · ' + t.name.replace(/^D-I+\s+|^FCS\s+/, '')}</option>)}</Picker>
+              <Picker label="Division" value={tid} onChange={setTid}>{tourneys.map((t) => <option key={t.id} value={t.id}>{t.id === 'cfp' ? 'CFP' : (divs.find((d) => d.id === t.div)?.label || t.short) + ' · ' + t.name.replace(/^D-I+\s+|^FCS\s+/, '')}</option>)}</Picker>
             </div>
           ) : null}
           <BracketPage key={tid} id={tid} embedded />
