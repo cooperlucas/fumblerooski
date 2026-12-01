@@ -956,3 +956,12 @@ button.pick.date { cursor: pointer; }
 .tgl i { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--mute); transition: transform .2s, background .2s; }
 .tgl.on { background: var(--teal); border-color: var(--teal); }
 .tgl.on i { transform: translateX(18px); background: #fff; }
+
+/* League team table: a pinned copy of the header row (the real one sits hidden underneath it). */
+.tsframe { overflow: clip; }
+.fhead { position: sticky; top: var(--headh, 0px); z-index: 4; overflow: hidden; background: var(--panel); }
+.fhead table { border-collapse: collapse; font-variant-numeric: tabular-nums; table-layout: fixed; }
+.fhead th { padding: 9px 9px; text-align: right; white-space: nowrap; font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--dim); border-bottom: 1px solid var(--rule); box-sizing: border-box; cursor: pointer; }
+.fhead th.on { color: var(--yellow); }
+.fhead th.who { position: sticky; left: 0; z-index: 1; text-align: left; background: var(--panel); padding-left: 14px; color: var(--teal); font-stretch: 125%; font-style: italic; font-weight: 900; font-size: 12px; text-transform: uppercase; box-shadow: 1px 0 0 var(--rule); overflow: hidden; text-overflow: ellipsis; }
+.pbox thead.ghost { visibility: hidden; }

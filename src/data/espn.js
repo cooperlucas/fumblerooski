@@ -966,16 +966,16 @@ export async function getTeamPlace(lg, id, season, confId) {
 /* ---------- one team's season stats and leaders ---------- */
 // The feed sends dozens of team stats per group; these are the ones worth a glance, per sport.
 const TEAM_STATS = {
-  football: [['Offense', [['passing', 'totalPointsPerGame', 'Points / g'], ['passing', 'yardsPerGame', 'Yards / g'], ['passing', 'passingYardsPerGame', 'Pass yds / g'], ['rushing', 'rushingYardsPerGame', 'Rush yds / g'], ['passing', 'completionPct', 'Comp %'], ['rushing', 'yardsPerRushAttempt', 'Yds / rush'], ['passing', 'passingTouchdowns', 'Pass TD'], ['rushing', 'rushingTouchdowns', 'Rush TD']]],
-    ['Defense', [['opp:passing', 'totalPointsPerGame', 'Points / g'], ['opp:passing', 'yardsPerGame', 'Yards / g'], ['opp:passing', 'netPassingYardsPerGame', 'Pass yds / g'], ['opp:rushing', 'rushingYardsPerGame', 'Rush yds / g'],
-      ['defensive', 'sacks', 'Sacks'], ['defensive', 'tacklesForLoss', 'TFL'], ['defensiveInterceptions', 'interceptions', 'INT'], ['general', 'fumblesRecovered', 'Fumbles rec']]],
-    ['Situational', [['miscellaneous', 'thirdDownConvPct', '3rd down %'], ['miscellaneous', 'fourthDownConvPct', '4th down %'], ['miscellaneous', 'redzoneScoringPct', 'Red zone %'], ['miscellaneous', 'turnOverDifferential', 'TO margin'], ['miscellaneous', 'totalPenaltyYards', 'Penalty yds'], ['kicking', 'fieldGoalPct', 'FG %']]]],
-  basketball: [['Offense', [['offensive', 'avgPoints', 'Points'], ['offensive', 'fieldGoalPct', 'FG %'], ['offensive', 'threePointFieldGoalPct', '3PT %'], ['offensive', 'freeThrowPct', 'FT %'], ['offensive', 'avgAssists', 'Assists'], ['offensive', 'avgTurnovers', 'Turnovers']]],
-    ['Defense & boards', [['general', 'avgRebounds', 'Rebounds'], ['defensive', 'avgSteals', 'Steals'], ['defensive', 'avgBlocks', 'Blocks']]]],
-  hockey: [['Offense', [['offensive', 'goals', 'Goals'], ['offensive', 'assists', 'Assists'], ['offensive', 'shootingPct', 'Shooting %'], ['offensive', 'powerPlayGoals', 'PP goals'], ['offensive', 'faceoffPercent', 'Faceoff %']]],
+  football: [['Offense', [['passing', 'totalPointsPerGame', 'Pts/g'], ['passing', 'yardsPerGame', 'Yds/g'], ['passing', 'passingYardsPerGame', 'Pass yds/g'], ['rushing', 'rushingYardsPerGame', 'Rush yds/g'], ['passing', 'completionPct', 'Comp %'], ['rushing', 'yardsPerRushAttempt', 'Yds/rush'], ['passing', 'passingTouchdowns', 'Pass TD'], ['rushing', 'rushingTouchdowns', 'Rush TD']]],
+    ['Defense', [['opp:passing', 'totalPointsPerGame', 'Pts/g'], ['opp:passing', 'yardsPerGame', 'Yds/g'], ['opp:passing', 'netPassingYardsPerGame', 'Pass yds/g'], ['opp:rushing', 'rushingYardsPerGame', 'Rush yds/g'],
+      ['defensive', 'sacks', 'Sacks'], ['defensive', 'tacklesForLoss', 'TFL'], ['defensiveInterceptions', 'interceptions', 'INT'], ['general', 'fumblesRecovered', 'Fum rec']]],
+    ['Situational', [['miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['miscellaneous', 'fourthDownConvPct', '4th dn %'], ['miscellaneous', 'redzoneScoringPct', 'Red zone %'], ['miscellaneous', 'turnOverDifferential', 'TO +/-'], ['miscellaneous', 'totalPenaltyYards', 'Pen yds'], ['kicking', 'fieldGoalPct', 'FG %']]]],
+  basketball: [['Offense', [['offensive', 'avgPoints', 'PPG'], ['offensive', 'fieldGoalPct', 'FG %'], ['offensive', 'threePointFieldGoalPct', '3PT %'], ['offensive', 'freeThrowPct', 'FT %'], ['offensive', 'avgAssists', 'APG'], ['offensive', 'avgTurnovers', 'TOPG']]],
+    ['Defense & boards', [['general', 'avgRebounds', 'RPG'], ['defensive', 'avgSteals', 'SPG'], ['defensive', 'avgBlocks', 'BPG']]]],
+  hockey: [['Offense', [['offensive', 'goals', 'Goals'], ['offensive', 'assists', 'Assists'], ['offensive', 'shootingPct', 'Shooting %'], ['offensive', 'powerPlayGoals', 'PPG'], ['offensive', 'faceoffPercent', 'FO %']]],
     ['Goaltending', [['defensive', 'avgGoalsAgainst', 'GAA'], ['defensive', 'savePct', 'Save %'], ['defensive', 'saves', 'Saves'], ['penalties', 'penaltyMinutes', 'PIM']]]],
   baseball: [['Batting', [['batting', 'avg', 'AVG'], ['batting', 'OPS', 'OPS'], ['batting', 'homeRuns', 'HR'], ['batting', 'runs', 'Runs'], ['batting', 'stolenBases', 'SB']]],
-    ['Pitching', [['pitching', 'ERA', 'ERA'], ['pitching', 'WHIP', 'WHIP'], ['pitching', 'strikeouts', 'Strikeouts'], ['pitching', 'saves', 'Saves'], ['fielding', 'errors', 'Errors']]]],
+    ['Pitching', [['pitching', 'ERA', 'ERA'], ['pitching', 'WHIP', 'WHIP'], ['pitching', 'strikeouts', 'K'], ['pitching', 'saves', 'SV'], ['fielding', 'errors', 'E']]]],
 };
 // A team's season stats from ESPN's core service, which ranks every stat against the league ({ name: { value, rank } }).
 async function coreTeamStats(lg, id, season) {

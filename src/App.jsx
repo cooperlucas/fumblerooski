@@ -1066,6 +1066,22 @@ function TeamStats({ lg, preset }) {
     return () => clearTimeout(h);
   });
   const newest = top || preset?.season || curYr;
+  // The pinned header copies the real header's column widths.
+  const boxRef = useRef(null), tableRef = useRef(null), fheadRef = useRef(null);
+  const [fw, setFw] = useState({ cols: [], total: 0, h: 0 });
+  useLayoutEffect(() => {
+    const tb = tableRef.current; if (!tb?.tHead) return;
+    const measure = () => {
+      const cells = [...tb.tHead.rows[0].cells];
+      const nx = { cols: cells.map((c) => c.getBoundingClientRect().width), total: tb.getBoundingClientRect().width, h: tb.tHead.getBoundingClientRect().height };
+      setFw((o) => (o.total === nx.total && o.h === nx.h && o.cols.join() === nx.cols.join() ? o : nx));
+      if (fheadRef.current && boxRef.current) fheadRef.current.scrollLeft = boxRef.current.scrollLeft;
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(tb);
+    return () => ro?.disconnect();
+  });
   // NFL red zone: its own group, read team by team only once someone opens it.
   const rzOn = lg === 'nfl' && catKey === 'redzone';
   const rz = useQuery(rzOn && q.data ? `rz:${lg}:${q.data.season}` : null, () => getRedZone(lg, q.data.season, q.data.teams.map((t) => t.team.id)), () => 1800000);
@@ -1112,9 +1128,17 @@ function TeamStats({ lg, preset }) {
         <span className="stamp" style={{ margin: 0 }}>{div ? 'FCS · ' : ''}Sorted by {cat.names[sort.col] || cat.labels[sort.col]}, {sort.dir < 0 ? 'most first' : 'fewest first'}</span>
       </div>
       {cat.key === 'redzone' && !rows.length ? (rz.error ? <Problem error={rz.error} retry={rz.reload} /> : <div style={{ marginTop: 10 }}><Loading rows={8} /></div>) : null}
-      <div className="card pbox" style={{ marginTop: 10, display: cat.key === 'redzone' && !rows.length ? 'none' : undefined }}>
-        <table>
-          <thead><tr><th scope="col" className="who">{cat.title}</th>{cat.labels.map((l, i) => <th scope="col" key={i} className={'sort' + (sort.col === i ? ' on' : '')} aria-sort={sort.col === i ? (sort.dir < 0 ? 'descending' : 'ascending') : undefined} onClick={() => pickCol(i)}>{l}{sort.col === i ? (sort.dir < 0 ? ' ▾' : ' ▴') : ''}</th>)}</tr></thead>
+      <div className="card tsframe" style={{ marginTop: 10, display: cat.key === 'redzone' && !rows.length ? 'none' : undefined }}>
+        {/* A copy of the header row that stays on screen while you scroll down, sliding sideways with the table. */}
+        <div className="fhead" aria-hidden="true" ref={fheadRef}>
+          <table style={{ width: fw.total || undefined }}><thead><tr>
+            <th className="who" style={{ width: fw.cols[0], minWidth: fw.cols[0] }}>{cat.title}</th>
+            {cat.labels.map((l, i) => <th key={i} className={'sort' + (sort.col === i ? ' on' : '')} style={{ width: fw.cols[i + 1], minWidth: fw.cols[i + 1] }} onClick={() => pickCol(i)}>{l}{sort.col === i ? (sort.dir < 0 ? ' ▾' : ' ▴') : ''}</th>)}
+          </tr></thead></table>
+        </div>
+        <div className="pbox" ref={boxRef} style={{ marginTop: fw.h ? -fw.h : 0 }} onScroll={(e) => { if (fheadRef.current) fheadRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
+        <table ref={tableRef}>
+          <thead className="ghost"><tr><th scope="col" className="who">{cat.title}</th>{cat.labels.map((l, i) => <th scope="col" key={i} className={'sort' + (sort.col === i ? ' on' : '')} aria-sort={sort.col === i ? (sort.dir < 0 ? 'descending' : 'ascending') : undefined} onClick={() => pickCol(i)}>{l}{sort.col === i ? (sort.dir < 0 ? ' ▾' : ' ▴') : ''}</th>)}</tr></thead>
           <tbody>
             {rows.map((t, i) => (
               <tr key={t.team.id} className={'tap' + (mine && t.team.id === mine ? ' me' : '')} onClick={() => go(`team/${lg}/${t.team.id}${yr ? '/' + yr : ''}`)}>
@@ -1124,6 +1148,7 @@ function TeamStats({ lg, preset }) {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
       <Stamp at={q.updatedAt} />
     </>
