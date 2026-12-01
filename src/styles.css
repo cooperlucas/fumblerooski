@@ -965,3 +965,6 @@ button.pick.date { cursor: pointer; }
 .fhead th.on { color: var(--yellow); }
 .fhead th.who { position: sticky; left: 0; z-index: 1; text-align: left; background: var(--panel); padding-left: 14px; color: var(--teal); font-stretch: 125%; font-style: italic; font-weight: 900; font-size: 12px; text-transform: uppercase; box-shadow: 1px 0 0 var(--rule); overflow: hidden; text-overflow: ellipsis; }
 .pbox thead.ghost { visibility: hidden; }
+
+/* The bracket view's name: one word, italic. */
+.bz { font-style: italic; }

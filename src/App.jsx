@@ -627,7 +627,7 @@ function Leagues() {
             {orderLeagues(prefs).map((l) => ({ l, ts: liveTourneys(l.id) })).filter((x) => x.ts.length).map(({ l, ts }) => ts.length === 1 ? (
               <button key={l.id} className="lrow" onClick={() => go(bracketHref(ts[0]))}>
                 <span className="blob tblob" aria-hidden="true"><Trophy size={22} /></span>
-                <span className="nm">{ts[0].name}<span className="sub">{l.name} · Bracket Zone</span></span>
+                <span className="nm">{ts[0].name}<span className="sub">{l.name} · <em className="bz">BracketZone</em></span></span>
                 <span className="chev" aria-hidden="true">›</span>
               </button>
             ) : (
@@ -639,7 +639,7 @@ function Leagues() {
                 </button>
                 {openT === l.id ? ts.map((t) => (
                   <button key={t.id} className="lrow tsub" onClick={() => go(bracketHref(t))}>
-                    <span className="nm">{t.name}<span className="sub">Bracket Zone</span></span>
+                    <span className="nm">{t.name}<span className="sub"><em className="bz">BracketZone</em></span></span>
                     <span className="chev" aria-hidden="true">›</span>
                   </button>
                 )) : null}
@@ -726,7 +726,7 @@ function LeaguePage({ lg, focus, start, startDay, startTourney }) {
         <button aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>Schedule</button>
         <button aria-pressed={tab === 'standings'} onClick={() => setTab('standings')}>Standings</button>
         {L.college ? <button aria-pressed={tab === 'rankings'} onClick={() => setTab('rankings')}>Rankings</button> : null}
-        {tourneys.length ? <button aria-pressed={tab === 'bracket'} onClick={() => setTab('bracket')}>Bracket Zone</button> : null}
+        {tourneys.length ? <button aria-pressed={tab === 'bracket'} onClick={() => setTab('bracket')}><em className="bz">BracketZone</em></button> : null}
       </div>
       {tab === 'bracket' && tourneys.length ? (
         <>
