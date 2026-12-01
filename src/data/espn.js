@@ -1985,6 +1985,17 @@ export async function getTeamStats(lg, season, group) {
     misc.ids = [...misc.ids, ...extra.map((i) => gen.ids[i])];
     cats.splice(cats.indexOf(gen), 1);
   }
+  // Misc reads in pairs fans expect: 3rd downs made, tried, %, then 4th downs, first downs, penalties.
+  if (misc) {
+    const want = ['thirdDownConvs', 'thirdDownAttempts', 'thirdDownConvPct', 'fourthDownConvs', 'fourthDownAttempts', 'fourthDownConvPct',
+      'firstDowns', 'firstDownsRushing', 'firstDownsPassing', 'firstDownsPenalty', 'totalPenalties', 'totalPenaltyYards'];
+    const idx = misc.ids.map((_, i) => i).sort((a, b) => {
+      const pa = want.indexOf(misc.ids[a]), pb = want.indexOf(misc.ids[b]);
+      return (pa < 0 ? 99 + a : pa) - (pb < 0 ? 99 + b : pb);
+    });
+    teams.forEach((t) => { const v = t.stats.miscellaneous; if (v) t.stats.miscellaneous = idx.map((i) => v[i] ?? ''); });
+    misc.labels = idx.map((i) => misc.labels[i]); misc.names = idx.map((i) => misc.names[i]); misc.ids = idx.map((i) => misc.ids[i]);
+  }
   // Football: one Turnovers group gathered from wherever the feed scatters it (takeaways and margin in Misc,
   // interceptions thrown under Passing, picks made in their own group, fumbles under General).
   if (LEAGUE[lg].sport === 'football') {
