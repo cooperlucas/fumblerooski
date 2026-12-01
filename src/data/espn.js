@@ -1553,7 +1553,7 @@ export async function getRankings(lg) {
   if (lg === 'cfb' && polls.length) {
     const week = Math.max(Number(d.latestWeek?.number) || 0, ...polls.map((p) => p.week));
     const now = new Date(), season = Number(d.latestSeason?.year || d.season?.year) || (now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear());
-    const add = await Promise.all([[11, 'd2', 'D-II Coaches Poll'], [12, 'd3', 'D-III Coaches Poll']].filter(([pid]) => !polls.some((p) => p.id === String(pid)))
+    const add = await Promise.all([[20, 'fcs', 'FCS Coaches Poll'], [11, 'd2', 'D-II Coaches Poll'], [12, 'd3', 'D-III Coaches Poll']].filter(([pid]) => !polls.some((p) => p.id === String(pid)))
       .map(([pid, div, name]) => lastDivPoll(season, week, pid, div, name).catch(() => null)));
     add.filter(Boolean).forEach((p) => polls.push(p));
   }
