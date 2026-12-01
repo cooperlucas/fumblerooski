@@ -159,6 +159,9 @@ a.lrow { color: inherit; text-decoration: none; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 14px; }
 .seg button { min-height: 40px; border: none; border-radius: 10px; background: transparent; font-weight: 800; font-size: 13px; color: var(--mute); }
 .seg button[aria-pressed="true"] { background: var(--chip); color: var(--yellow); }
+/* Four tabs (college: Schedule, Standings, Rankings, Bracket Zone): size to the words so none wraps. */
+.seg:has(> button:nth-child(4)) { grid-auto-columns: auto; }
+.seg:has(> button:nth-child(4)) button { white-space: nowrap; padding: 0 6px; font-size: 12.5px; }
 .h2 + .seg { margin-top: 10px; }
 .seg.sub { margin-top: 10px; background: transparent; border-color: transparent; padding: 0; gap: 8px; }
 .seg.sub button { min-height: 34px; border: 1px solid var(--line2); border-radius: 999px; font-size: 12px; }
