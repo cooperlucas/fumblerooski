@@ -26,7 +26,7 @@ export function TourneyBar({ games, style }) {
     <div className="tbars" style={style}>
       {ts.map((t) => (
         <button key={t.id} className="tbar" onClick={() => go(bracketHref(t))}>
-          <Trophy /><b>{t.name}</b><span>Bracket ›</span>
+          <Trophy /><b>{t.name}</b><span>Bracket Zone ›</span>
         </button>
       ))}
     </div>
@@ -41,7 +41,7 @@ export function GameBracketLink({ g }) {
   const r = t.rounds[Math.max(0, roundOf(t, g.note))];
   return (
     <button className="tbar solo" onClick={() => go(bracketHref(t))}>
-      <Trophy /><b>{t.short} · {r}</b><span>View bracket ›</span>
+      <Trophy /><b>{t.short} · {r}</b><span>Bracket Zone ›</span>
     </button>
   );
 }

@@ -627,7 +627,7 @@ function Leagues() {
             {orderLeagues(prefs).map((l) => ({ l, ts: liveTourneys(l.id) })).filter((x) => x.ts.length).map(({ l, ts }) => ts.length === 1 ? (
               <button key={l.id} className="lrow" onClick={() => go(bracketHref(ts[0]))}>
                 <span className="blob tblob" aria-hidden="true"><Trophy size={22} /></span>
-                <span className="nm">{ts[0].name}<span className="sub">{l.name} · Bracket</span></span>
+                <span className="nm">{ts[0].name}<span className="sub">{l.name} · Bracket Zone</span></span>
                 <span className="chev" aria-hidden="true">›</span>
               </button>
             ) : (
@@ -639,7 +639,7 @@ function Leagues() {
                 </button>
                 {openT === l.id ? ts.map((t) => (
                   <button key={t.id} className="lrow tsub" onClick={() => go(bracketHref(t))}>
-                    <span className="nm">{t.name}<span className="sub">Bracket</span></span>
+                    <span className="nm">{t.name}<span className="sub">Bracket Zone</span></span>
                     <span className="chev" aria-hidden="true">›</span>
                   </button>
                 )) : null}
@@ -726,7 +726,7 @@ function LeaguePage({ lg, focus, start, startDay, startTourney }) {
         <button aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>Schedule</button>
         <button aria-pressed={tab === 'standings'} onClick={() => setTab('standings')}>Standings</button>
         {L.college ? <button aria-pressed={tab === 'rankings'} onClick={() => setTab('rankings')}>Rankings</button> : null}
-        {tourneys.length ? <button aria-pressed={tab === 'bracket'} onClick={() => setTab('bracket')}>Bracket</button> : null}
+        {tourneys.length ? <button aria-pressed={tab === 'bracket'} onClick={() => setTab('bracket')}>Bracket Zone</button> : null}
       </div>
       {tab === 'bracket' && tourneys.length ? (
         <>
@@ -1278,7 +1278,7 @@ function TeamPage({ lg, id, season }) {
 /* ---------- one team's season: leaders and key stats ---------- */
 function TeamSeason({ lg, id, season, past = '', team }) {
   const [open, setOpen] = useState({});
-  const q = useQuery(season ? `teamseason:${lg}:${id}:${season}` : null, () => getTeamStatsFor(lg, id, season), () => 600000);
+  const q = useQuery(season ? `teamseason2:${lg}:${id}:${season}` : null, () => getTeamStatsFor(lg, id, season), () => 600000);
   // Hoops: plus-minus slots in as the fifth leader once it has loaded (it takes a few reads more than the rest).
   const pmq = useQuery(season && hasPlusMinus(lg) ? `teampm:${lg}:${id}:${season}` : null, () => getTeamPlusMinus(lg, id, season), () => 1800000);
   if (!season || (q.loading && !q.data)) return <div style={{ marginTop: 12 }}><Loading rows={5} /></div>;
