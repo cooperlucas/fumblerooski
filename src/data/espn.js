@@ -921,7 +921,46 @@ export async function getTeam(lg, id, season) {
     schedule,
     scheduleMissing: sched.status === 'rejected',
     season: shown, currentSeason: current,
+    confId: t.groups?.isConference && t.groups?.id ? String(t.groups.id) : null, // college: the conference (independents have none)
   };
+}
+
+// Where a team finished (or sits) in the group that matters for its league, for a season:
+// NFL and MLB their division, NBA, WNBA and MLS their conference, NHL its division, other soccer the league table,
+// college its conference (independents and D-II/III are skipped by the caller). Returns "1st in AFC South" or ''.
+const PLACE_LEVEL = { nfl: '3', mlb: '3', nhl: '3' };
+export async function getTeamPlace(lg, id, season, confId) {
+  const L = LEAGUE[lg];
+  if (!L) return '';
+  if (L.college && !confId) return '';
+  const q = { ...(season ? { season: String(season) } : {}), ...(L.college ? { group: String(confId) } : PLACE_LEVEL[lg] ? { level: PLACE_LEVEL[lg] } : {}) };
+  const d = await get(url(V2, lg, '/standings', q));
+  const leaves = (n) => (n?.standings?.entries?.length ? [n] : (n?.children || []).flatMap(leaves));
+  const all = leaves(d);
+  // College: the whole conference, even when the feed splits it into divisions (its seeds run conference-wide).
+  let grp = L.college ? { name: d.name || all[0]?.name || '', entries: all.flatMap((c) => c.standings.entries) } : null;
+  if (!grp) { const c = all.find((x) => x.standings.entries.some((e) => String(e.team?.id) === String(id))); if (c) grp = { name: c.name || '', short: c.abbreviation || '', entries: c.standings.entries }; }
+  if (!grp || /independent/i.test(grp.name)) return '';
+  const st = (e, n) => e.stats?.find((x) => x.name === n);
+  const me = grp.entries.find((e) => String(e.team?.id) === String(id));
+  if (!me) return '';
+  // Nothing played yet (or no conference games yet in college): the order is just alphabetical, so say nothing.
+  const gp = Number(st(me, 'gamesPlayed')?.value);
+  if (gp === 0) return '';
+  if (L.college) { const vc = st(me, 'vsconf') || me.stats?.find((x) => x.type === 'vsconf'); if (vc && /^0-0(-0)?$/.test(String(vc.displayValue || vc.summary || '').trim())) return ''; }
+  // The feed's own order isn't the standings order: sort by seed, then table rank, then win percentage.
+  const key = (e) => { const sd = Number(st(e, 'playoffSeed')?.value); if (sd > 0) return sd; const rk = Number(st(e, 'rank')?.value); if (rk > 0) return rk; return 1000 - (Number(st(e, 'winPercent')?.value) || 0) * 100; };
+  const order = [...grp.entries].sort((a, b) => key(a) - key(b));
+  const place = order.indexOf(me) + 1;
+  const v = place % 100, ord = place + (v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][place % 10] || 'th');
+  // What fans call the group.
+  const n = grp.name.replace(/^\d{4}(-\d{2,4})?\s+/, '');
+  const label = L.sport === 'soccer' && lg !== 'mls' ? L.name
+    : /^(eastern|western) conference$/i.test(n) ? `the ${n.split(' ')[0].replace(/ern$/i, '')}`
+    : /^(american|national) league (east|central|west)$/i.test(n) ? n.replace(/^american league/i, 'AL').replace(/^national league/i, 'NL')
+    : lg === 'nhl' ? n.replace(/\s+division$/i, '')
+    : n.replace(/\s+conference$/i, '');
+  return `${ord} in ${label}`;
 }
 
 /* ---------- one team's season stats and leaders ---------- */
