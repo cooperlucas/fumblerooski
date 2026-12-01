@@ -102,7 +102,7 @@ export function layoutTree(b, d) {
       const n = g.next && where.get(g.next.id);
       if (n && oneToOne) {
         // One feeder per game: sit level with the spot its winner takes (top row if they're listed first, else the bottom).
-        const top = g.next.from?.away === g.id ? true : g.next.from?.home === g.id ? false : !realTeam(g.next.away) || realTeam(g.next.home);
+        const top = g.next.side ? g.next.side === 'away' : true; // 'away' is the top row of the box
         place(i, g, n.c + (top ? -d.rh / 2 : d.rh / 2));
         where.get(g.id).level = true;
       }

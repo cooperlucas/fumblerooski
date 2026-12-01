@@ -149,6 +149,15 @@ export function buildBracket(t, games, extra) {
     key = { order, seeds: Object.fromEntries(Object.entries(extra.seeds).map(([a, v]) => [a, v.seed])) };
   }
   if (key?.seeds) for (const r of rounds) for (const g of r.games) for (const tm of [g.away, g.home]) if (!tm.seed && key.seeds[tm.abbr]) tm.seed = key.seeds[tm.abbr];
+  // One rule for every matchup: the better seed on top (a seeded team over an unseeded one). No seeds: home stays on the bottom.
+  const sdOf = (tm) => (realTeam(tm) && Number(tm.seed) > 0 ? Number(tm.seed) : 999);
+  for (const r of rounds) for (const g of r.games) {
+    if (sdOf(g.home) >= sdOf(g.away)) continue;
+    [g.away, g.home] = [g.home, g.away];
+    g.from = { away: g.from.home, home: g.from.away };
+    g.bye = { away: g.bye.home, home: g.bye.away };
+    for (const sd of ['away', 'home']) { const f = byId.get(g.from[sd]); if (f?.next) f.next.side = sd; }
+  }
   const S = rounds.map((r) => Math.max(r.slots, r.games.length));
   let spine = 0; S.forEach((n, i) => { if (n === Math.max(...S)) spine = i; });
   if (key?.order) {
