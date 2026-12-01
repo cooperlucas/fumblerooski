@@ -41,11 +41,17 @@ export default function App() {
   const pinnedNow = useFavs();
   useEffect(() => { const h = setTimeout(() => { syncAlerts(pinnedNow).catch(() => {}); }, 1500); return () => clearTimeout(h); }, [pinnedNow]);
   const [name = '', a, b, c, e4] = parts;
-  const root = ROOTS.has(name);
+  const root = ROOTS.has(name) && !(name === 'stats' && b === 'teams'); // a team's stat opened in the league table gets a back button
   let title = '', body, tab = name;
   if (name === '' || name === 'scores') { tab = ''; body = <Scores />; }
   else if (name === 'leagues') body = <Leagues />;
-  else if (name === 'stats') body = <Stats key={a || 'x'} start={LEAGUE[a] ? a : null} />;
+  else if (name === 'stats') {
+    // stats/<lg>/teams/<season|now>/<group|column|team|division>: a team page's stat, opened in the league's team table.
+    const [pc, pcol, pteam, pdiv] = b === 'teams' && e4 ? decodeURIComponent(e4).split('|') : [];
+    if (b === 'teams' && LEAGUE[a]) title = `${LEAGUE[a].short} Team Stats`;
+    body = <Stats key={(a || 'x') + (e4 || '')} start={LEAGUE[a] ? a : null} startView={b === 'teams' ? 'teams' : undefined}
+      preset={b === 'teams' ? { season: /^\d{4}$/.test(c || '') ? Number(c) : null, cat: pc || null, col: pcol || null, team: pteam || null, div: pdiv || '' } : null} />;
+  }
   else if (name === 'league' && LEAGUE[a]) { title = LEAGUE[a].name; tab = 'leagues'; body = <LeaguePage key={a + (b || '') + (c || '')} lg={a} focus={b === 'scores' || b === 'standings' || b === 'bracket' ? undefined : b} start={b === 'scores' || b === 'standings' || b === 'bracket' ? b : undefined} startTourney={b === 'bracket' ? c : undefined} startDay={b === 'scores' && /^\d{8}$/.test(c || '') ? c : undefined} />; }
   else if (name === 'team' && LEAGUE[a] && b) { tab = 'leagues'; body = <TeamPage key={a + b + (c || '')} lg={a} id={b} season={/^\d{4}$/.test(c || '') ? Number(c) : null} />; }
   else if (name === 'leaders' && LEAGUE[a] && b) { tab = 'stats'; body = <LeaderPage key={a + b + (c || '') + (e4 || '')} lg={a} cat={b} focus={c} season={/^\d{4}$/.test(e4 || '') ? Number(e4) : null} />; }
@@ -822,11 +828,11 @@ const Picker = ({ label, value, onChange, children, shown }) => (
   </label>
 );
 const remember = { get: (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* fine */ } } };
-function Stats({ start }) {
+function Stats({ start, startView, preset }) {
   const prefs = useLeaguePrefs();
   const [lg, setLgRaw] = useSticky('lg', () => start || (LEAGUE[remember.get('fr.stats.lg', '')] ? remember.get('fr.stats.lg', '') : 'nfl'));
   const setLg = (v) => { setLgRaw(v); remember.set('fr.stats.lg', v); };
-  const [view, setView] = useSticky('view', 'leaders');
+  const [view, setView] = useSticky('view', startView || 'leaders');
   return (
     <>
       <div className="sechead" style={{ marginTop: 4 }}>
@@ -837,7 +843,7 @@ function Stats({ start }) {
         <button aria-pressed={view === 'leaders'} onClick={() => setView('leaders')}>Leaders</button>
         <button aria-pressed={view === 'teams'} onClick={() => setView('teams')}>Team Stats</button>
       </div>
-      {view === 'leaders' ? <Leaders key={lg} lg={lg} /> : <TeamStats key={lg} lg={lg} />}
+      {view === 'leaders' ? <Leaders key={lg} lg={lg} /> : <TeamStats key={lg} lg={lg} preset={preset && lg === start ? preset : null} />}
     </>
   );
 }
@@ -1041,10 +1047,26 @@ function places(values) {
   });
 }
 const numOf = (v) => { const n = parseFloat(String(v).replace(/,/g, '')); return Number.isFinite(n) ? n : -Infinity; };
-function TeamStats({ lg }) {
-  const q = useQuery(`teamstats:${lg}`, () => getTeamStats(lg), () => 600000);
-  const [catKey, setCat] = useState(null);
-  const [sort, setSort] = useState({ col: 0, dir: -1 });
+function TeamStats({ lg, preset }) {
+  const [yr, setYr] = useSticky('tsyr:' + lg, preset?.season || null); // null = this season
+  const div = preset?.div === 'FCS' && lg === 'cfb' ? '81' : '';
+  const q = useQuery(`teamstats:${lg}:${yr || 'now'}:${div}`, () => getTeamStats(lg, yr, div), () => 600000);
+  const [catKey, setCat] = useState(preset?.cat || null);
+  const [sort, setSort] = useState({ col: 0, dir: -1, pending: preset?.col || null });
+  const mine = preset?.team || null;
+  // The season the table shows, and the five before it for the year picker.
+  const curYr = q.data?.season || null;
+  const [top, setTop] = useState(null);
+  useEffect(() => { if (curYr && !yr && !top) setTop(curYr); }, [curYr, yr, top]);
+  // Bring the marked team into view once its column is sorted.
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (!mine || scrolled.current || !q.data || sort.pending) return;
+    const h = setTimeout(() => { const el = document.querySelector('.pbox tr.me'); if (el) { scrolled.current = true; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 150);
+    return () => clearTimeout(h);
+  });
+  const newest = top || preset?.season || curYr;
+  const years = newest ? Array.from({ length: 6 }, (_, i) => newest - i) : [];
   const filters = useLeaderFilters(lg);
   const [fid, setFid] = useSticky('tsfilter:' + lg, 'all');
   useEffect(() => { if (q.data) ensureColors(q.data.teams.map((t) => t.team), 40); }, [q.data]);
@@ -1056,14 +1078,21 @@ function TeamStats({ lg }) {
   const cats = [...q.data.cats].sort((a, b) => rank(a) - rank(b));
   if (!cats.length) return <Empty>No team stats listed for {LEAGUE[lg].name} right now.</Empty>;
   const cat = cats.find((c) => c.key === catKey) || cats[0];
+  // Opened from a team page: start on that stat's column, best first (fewest first where fewer is better).
+  if (sort.pending) {
+    const i = cat.ids.indexOf(sort.pending);
+    const nx = i >= 0 ? { col: i, dir: cat.low?.[i] ? 1 : -1 } : { col: 0, dir: cat.low?.[0] ? 1 : -1 };
+    setTimeout(() => setSort(nx), 0);
+  }
   const f = filters.find((x) => x.id === fid);
   const rows = q.data.teams.filter((t) => t.stats[cat.key] && (!f || f.ids.has(t.team.id))).sort((a, b) => (numOf(b.stats[cat.key][sort.col]) - numOf(a.stats[cat.key][sort.col])) * -sort.dir || a.team.name.localeCompare(b.team.name));
   const place = places(rows.map((t) => t.stats[cat.key][sort.col] ?? ''));
-  const pickCol = (i) => setSort(sort.col === i ? { col: i, dir: -sort.dir } : { col: i, dir: -1 });
+  const pickCol = (i) => setSort(sort.col === i ? { col: i, dir: -sort.dir } : { col: i, dir: cat.low?.[i] ? 1 : -1 });
   return (
     <>
       <div className="statbar pair" style={{ marginTop: 12 }}>
-        {cats.length > 1 ? <Picker label="Stat group" value={cat.key} onChange={(v) => { setCat(v); setSort({ col: 0, dir: -1 }); }}>{cats.map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}</Picker> : null}
+        {cats.length > 1 ? <Picker label="Stat group" value={cat.key} onChange={(v) => { setCat(v); const nc = cats.find((c) => c.key === v); setSort({ col: 0, dir: nc?.low?.[0] ? 1 : -1 }); }}>{cats.map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}</Picker> : null}
+        {years.length ? <Picker label="Season" value={String(yr || curYr || '')} onChange={(v) => setYr(Number(v) === newest && !preset?.season ? null : Number(v))}>{years.map((y) => <option key={y} value={y}>{LEAGUE[lg].sport === 'basketball' || LEAGUE[lg].sport === 'hockey' ? `${y - 1}-${String(y).slice(2)}` : y}</option>)}</Picker> : null}
         {filters.length ? (
           <Picker label="Filter teams" value={f ? fid : 'all'} onChange={setFid} shown={f && f.id.startsWith('g:') ? shortConf(f.label) : undefined}>
             <option value="all">{lg === 'cfb' ? 'All FBS' : LEAGUE[lg].college ? 'All Division I' : `All ${LEAGUE[lg].short}`}</option>
@@ -1072,14 +1101,14 @@ function TeamStats({ lg }) {
         ) : null}
       </div>
       <div className="statbar" style={{ marginTop: 6 }}>
-        <span className="stamp" style={{ margin: 0 }}>Sorted by {cat.names[sort.col] || cat.labels[sort.col]}, {sort.dir < 0 ? 'most first' : 'fewest first'}</span>
+        <span className="stamp" style={{ margin: 0 }}>{div ? 'FCS · ' : ''}Sorted by {cat.names[sort.col] || cat.labels[sort.col]}, {sort.dir < 0 ? 'most first' : 'fewest first'}</span>
       </div>
       <div className="card pbox" style={{ marginTop: 10 }}>
         <table>
           <thead><tr><th scope="col" className="who">{cat.title}</th>{cat.labels.map((l, i) => <th scope="col" key={i} className={'sort' + (sort.col === i ? ' on' : '')} aria-sort={sort.col === i ? (sort.dir < 0 ? 'descending' : 'ascending') : undefined} onClick={() => pickCol(i)}>{l}{sort.col === i ? (sort.dir < 0 ? ' ▾' : ' ▴') : ''}</th>)}</tr></thead>
           <tbody>
             {rows.map((t, i) => (
-              <tr key={t.team.id} className="tap" onClick={() => go(`team/${lg}/${t.team.id}`)}>
+              <tr key={t.team.id} className={'tap' + (mine && t.team.id === mine ? ' me' : '')} onClick={() => go(`team/${lg}/${t.team.id}${yr ? '/' + yr : ''}`)}>
                 <th scope="row" className="who"><span className="rkrow"><span className="rk">{place[i]}</span><span>{t.team.name}</span></span></th>
                 {cat.labels.map((_, j) => <td key={j} className={sort.col === j ? 'on' : undefined}>{pct1(cat.labels[j], t.stats[cat.key][j] ?? '')}</td>)}
               </tr>
@@ -1241,7 +1270,7 @@ function TeamSeason({ lg, id, season, past = '', team }) {
   const pmq = useQuery(season && hasPlusMinus(lg) ? `teampm:${lg}:${id}:${season}` : null, () => getTeamPlusMinus(lg, id, season), () => 1800000);
   if (!season || (q.loading && !q.data)) return <div style={{ marginTop: 12 }}><Loading rows={5} /></div>;
   if (q.error && !q.data) return <div style={{ marginTop: 12 }}><Problem error={q.error} retry={q.reload} /></div>;
-  const { groups } = q.data;
+  const { groups, ranks } = q.data;
   const leaders = pmq.data ? [...q.data.leaders.slice(0, 4), pmq.data, ...q.data.leaders.slice(4)] : q.data.leaders;
   if (!groups.length && !leaders.length) return <Empty>No stats for this season yet.</Empty>;
   return (
@@ -1271,9 +1300,15 @@ function TeamSeason({ lg, id, season, past = '', team }) {
       {groups.map((g) => (
         <div className="card pad" key={g.title} style={{ marginTop: 12 }}>
           <div className="ptitle">{g.title}</div>
-          <div className="kv">{g.items.map((x) => <div key={x.label}><span>{x.label}</span><b>{pct1(x.label, x.value)}</b>{x.rank ? <em className="krank">{ordinal(x.rank)}</em> : null}</div>)}</div>
+          <div className="kv">{g.items.map((x) => {
+            const rk = ranks && x.rank ? <em className={'krank' + (x.rank <= 5 ? ' top' : x.rank > ranks.of - 5 ? ' bot' : '')}>{ordinal(x.rank)}</em> : null;
+            const body = <><span>{x.label}</span><b>{pct1(x.label, x.value)}</b>{rk}</>;
+            // Tap a ranked stat: the league's table for that season, sorted by it, with this team marked.
+            return x.cat ? <button key={x.label} className="kvtap" onClick={() => go(`stats/${lg}/teams/${season}/${encodeURIComponent([x.cat, x.col, id, ranks.scope === 'FCS' ? 'FCS' : ''].join('|'))}`)}>{body}</button> : <div key={x.label}>{body}</div>;
+          })}</div>
         </div>
       ))}
+      {ranks && groups.some((g) => g.items.some((x) => x.rank)) ? <p className="stamp" style={{ textAlign: 'center' }}>Ranks among {ranks.of} {ranks.scope} teams · tap a stat to see the league</p> : null}
     </>
   );
 }

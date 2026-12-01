@@ -928,7 +928,8 @@ export async function getTeam(lg, id, season) {
 // The feed sends dozens of team stats per group; these are the ones worth a glance, per sport.
 const TEAM_STATS = {
   football: [['Offense', [['passing', 'totalPointsPerGame', 'Points / game'], ['passing', 'yardsPerGame', 'Yards / game'], ['passing', 'passingYardsPerGame', 'Pass yds / game'], ['rushing', 'rushingYardsPerGame', 'Rush yds / game'], ['passing', 'completionPct', 'Comp %'], ['rushing', 'yardsPerRushAttempt', 'Yds / rush'], ['passing', 'passingTouchdowns', 'Pass TD'], ['rushing', 'rushingTouchdowns', 'Rush TD']]],
-    ['Defense', [['defensive', 'sacks', 'Sacks'], ['defensive', 'tacklesForLoss', 'TFL'], ['defensiveInterceptions', 'interceptions', 'INT'], ['general', 'fumblesRecovered', 'Fumbles rec'], ['defensive', 'passesDefended', 'Passes def']]],
+    ['Defense', [['opp:passing', 'totalPointsPerGame', 'Pts allowed / game'], ['opp:passing', 'yardsPerGame', 'Yds allowed / game'], ['opp:passing', 'netPassingYardsPerGame', 'Pass yds allowed'], ['opp:rushing', 'rushingYardsPerGame', 'Rush yds allowed'],
+      ['defensive', 'sacks', 'Sacks'], ['defensive', 'tacklesForLoss', 'TFL'], ['defensiveInterceptions', 'interceptions', 'INT'], ['general', 'fumblesRecovered', 'Fumbles rec']]],
     ['Situational', [['miscellaneous', 'thirdDownConvPct', '3rd down %'], ['miscellaneous', 'fourthDownConvPct', '4th down %'], ['miscellaneous', 'redzoneScoringPct', 'Red zone %'], ['miscellaneous', 'turnOverDifferential', 'TO margin'], ['miscellaneous', 'totalPenaltyYards', 'Penalty yds'], ['kicking', 'fieldGoalPct', 'FG %']]]],
   basketball: [['Offense', [['offensive', 'avgPoints', 'Points'], ['offensive', 'fieldGoalPct', 'FG %'], ['offensive', 'threePointFieldGoalPct', '3PT %'], ['offensive', 'freeThrowPct', 'FT %'], ['offensive', 'avgAssists', 'Assists'], ['offensive', 'avgTurnovers', 'Turnovers']]],
     ['Defense & boards', [['general', 'avgRebounds', 'Rebounds'], ['defensive', 'avgSteals', 'Steals'], ['defensive', 'avgBlocks', 'Blocks']]]],
@@ -945,11 +946,52 @@ export async function getTeamStatsFor(lg, id, season) {
     getRoster(lg, id),
   ]);
   const cats = st.status === 'fulfilled' ? (st.value.results?.stats?.categories || []) : [];
-  const find = (c, n) => cats.find((x) => x.name === c)?.stats?.find((x) => x.name === n);
+  const opp = st.status === 'fulfilled' ? (st.value.results?.opponent || []) : [];
+  const find = (c, n) => (c.startsWith('opp:') ? opp.find((x) => x.name === c.slice(4)) : cats.find((x) => x.name === c))?.stats?.find((x) => x.name === n);
+  // Ranks: where this team sits in the league's table for the same season (college football: its own division's table).
+  let table = null, scope = '';
+  try {
+    table = await getTeamStats(lg, season);
+    if (!table.teams.some((t) => t.team.id === String(id)) && lg === 'cfb') { const f = await getTeamStats(lg, season, '81'); if (f.teams.some((t) => t.team.id === String(id))) { table = f; scope = 'FCS'; } }
+    if (!table.teams.some((t) => t.team.id === String(id))) table = null;
+    else scope = scope || (lg === 'cfb' ? 'FBS' : L.college ? 'Division I' : L.short);
+  } catch { table = null; }
+  // Where a stat lives in the table: [group, column]. The team page's own stat names mostly match the table's.
+  const where = (c, n) => {
+    if (!table) return null;
+    if (c.startsWith('opp:')) {
+      const dc = table.cats.find((x) => x.key === 'defense');
+      let i = dc ? dc.ids.indexOf(`opp.${c.slice(4)}.${n}`) : -1;
+      if (i < 0 && dc && n === 'netPassingYardsPerGame') i = dc.ids.indexOf('opp.passing.passingYardsPerGame');
+      return i >= 0 ? [dc, i] : null;
+    }
+    if (n === 'turnOverDifferential') { const tc = table.cats.find((x) => x.key === 'turnovers'); const i = tc ? tc.labels.indexOf('TO +/-') : -1; if (i >= 0) return [tc, i]; }
+    if (L.sport === 'football' && c === 'defensive' && n === 'sacks') return where('opp:passing', 'sacks');
+    if (L.sport === 'football' && c === 'defensiveInterceptions') {
+      const tc = table.cats.find((x) => x.key === 'turnovers'); const i = tc ? tc.labels.indexOf('INT') : -1;
+      return i >= 0 ? [tc, i] : where('opp:passing', 'interceptions');
+    }
+    if (n === 'fumblesRecovered') { const tc = table.cats.find((x) => x.key === 'turnovers'); const i = tc ? tc.labels.indexOf('FR') : -1; if (i >= 0) return [tc, i]; }
+    const own = table.cats.find((x) => x.key.toLowerCase() === c.toLowerCase());
+    const i = own ? own.ids.indexOf(n) : -1;
+    if (i >= 0) return [own, i];
+    for (const x of table.cats) { const j = x.ids.indexOf(n); if (j >= 0) return [x, j]; }
+    return null;
+  };
+  const num = (v) => { const n = parseFloat(String(v ?? '').replace(/[,+%]/g, '')); return Number.isFinite(n) ? n : null; };
+  const rankOf = (c, n) => {
+    const w = where(c, n); if (!w) return null;
+    const [g, i] = w, low = !!g.low?.[i];
+    const me = num(table.teams.find((t) => t.team.id === String(id))?.stats[g.key]?.[i]);
+    if (me == null) return null;
+    const vals = table.teams.map((t) => num(t.stats[g.key]?.[i])).filter((v) => v != null);
+    return { rank: 1 + vals.filter((v) => (low ? v < me : v > me)).length, cat: g.key, col: g.ids[i] };
+  };
   const groups = (TEAM_STATS[L.sport] || []).map(([title, list]) => ({
     title,
-    items: list.map(([c, n, label]) => { const x = find(c, n); if (!x) return null; const r = Number(x.rank) || Number(/^\d+/.exec(String(x.rankDisplayValue || ''))?.[0]) || 0;
-      return { label, value: String(x.displayValue ?? ''), rank: r > 0 && r <= 150 ? r : 0 }; }).filter((x) => x && x.value),
+    items: list.map(([c, n, label]) => { const x = find(c, n); if (!x) return null; const r = rankOf(c, n);
+      if (n === 'redzoneScoringPct' && !Number(x.value) && !Number(x.displayValue)) return null; // college sends 0.00 here
+      return { label, value: String(x.displayValue ?? ''), rank: r?.rank || 0, cat: r?.cat || '', col: r?.col || '' }; }).filter((x) => x && x.value),
   })).filter((g) => g.items.length);
   // Team leaders live in the feed's core service; its athletes are links, so names come from the roster.
   const year = Number(season || st.value?.requestedSeason?.year || st.value?.season?.year) || null;
@@ -979,7 +1021,7 @@ export async function getTeamStatsFor(lg, id, season) {
       }).filter((c) => c.rows.length);
     } catch { /* stats only */ }
   }
-  return { groups, leaders };
+  return { groups, leaders, ranks: table ? { of: table.teams.length, scope, season: table.season } : null };
 }
 
 // Every team's current overall record in a league, from the standings (all college divisions). id -> '8-1'
@@ -1804,8 +1846,11 @@ export async function getLeaguePlusMinus(lg) {
 }
 
 // Every team's season numbers, one table per stat group (passing, rushing, defense...).
-export async function getTeamStats(lg) {
-  const d = await get(url(COMMON, lg, '/statistics/byteam', { region: 'us', lang: 'en', contentorigin: 'espn', limit: '400' }));
+// season: a year (regular season) or none for now. group: '81' for college football's FCS table (FBS by default).
+export async function getTeamStats(lg, season, group) {
+  const d = await get(url(COMMON, lg, '/statistics/byteam', { region: 'us', lang: 'en', contentorigin: 'espn', limit: '400',
+    ...(season ? { season: String(season), seasontype: '2' } : {}), ...(group ? { conference: String(group) } : {}) }));
+  const rawNames = Object.fromEntries((d.categories || []).map((c) => [String(c.name || ''), (c.names || []).map(String)]));
   // The feed sometimes names groups in lowercase ("general"): give them a capital.
   const cap = (t) => t.replace(/^[a-z]/, (ch) => ch.toUpperCase());
   const cats = (d.categories || []).map((c) => ({
@@ -1815,7 +1860,13 @@ export async function getTeamStats(lg) {
     ids: (c.names || []).map(String),
   })).filter((c) => c.key && c.labels.length);
   const teams = (d.teams || []).map((t) => {
-    const stats = {};
+    const stats = {}, opp = {};
+    // What opponents did against them (splitId 900), by the feed's own stat names: that's the defense's story.
+    (t.categories || []).forEach((c) => {
+      if (String(c.splitId ?? '0') === '0') return;
+      const v = c.totals || c.displayValues || c.values, names = rawNames[String(c.name || '')] || [];
+      if (Array.isArray(v)) names.forEach((n, i) => { if (!(c.name + '.' + n in opp)) opp[c.name + '.' + n] = String(v[i] ?? ''); });
+    });
     // Each group comes twice: the team's own numbers, then its opponents' (splitId 900, "Opponent General"). Only the
     // team's own belong here; taking the last one showed what teams allowed instead of what they did.
     (t.categories || []).forEach((c) => {
@@ -1823,7 +1874,7 @@ export async function getTeamStats(lg) {
       const v = c.totals || c.displayValues || c.values;
       if (Array.isArray(v)) stats[String(c.name || '')] = v.map((x) => { const t = String(x ?? ''); return /^-?\d+\.\d{3,}$/.test(t) ? String(Math.round(Number(t) * 10) / 10) : t; }); // raw numbers come with long tails, so trim them
     });
-    return { team: normTeam(t.team || {}, lg), stats };
+    return { team: normTeam(t.team || {}, lg), stats, opp };
   }).filter((t) => t.team.id);
   // The feed repeats columns (avgRebounds twice, rebounds and totalRebounds side by side) and labels a per-game average
   // the same as its total (both "REB"). Keep one of each and call the averages what fans do: RPG, PPG, APG.
@@ -1903,8 +1954,25 @@ export async function getTeamStats(lg) {
       const at = mi >= 0 ? mi : ri >= 0 ? ri + 1 : cats.length;
       cats.splice(at, 0, { key: 'turnovers', title: 'Turnovers', labels: cols.map((c) => c[0]), names: cols.map((c) => c[1]), ids: cols.map((c) => c[1]) });
     }
+    // Defense: what opponents scored and gained against each team. Fewer is better, except the sacks and picks it made.
+    const D = [['PTS/G', 'Points allowed per game', 'passing.totalPointsPerGame'], ['YDS/G', 'Yards allowed per game', 'passing.yardsPerGame'],
+      ['PASS/G', 'Pass yards allowed per game', teams.some((t) => t.opp['passing.netPassingYardsPerGame']) ? 'passing.netPassingYardsPerGame' : 'passing.passingYardsPerGame'], ['RUSH/G', 'Rush yards allowed per game', 'rushing.rushingYardsPerGame'],
+      ['YDS/RUSH', 'Yards per rush allowed', 'rushing.yardsPerRushAttempt'], ['CMP%', 'Completion % allowed', 'passing.completionPct'],
+      ['PASS TD', 'Passing touchdowns allowed', 'passing.passingTouchdowns'], ['RUSH TD', 'Rushing touchdowns allowed', 'rushing.rushingTouchdowns'],
+      ['SACK', 'Sacks', 'passing.sacks', true], ['INT', 'Interceptions', 'passing.interceptions', true]].filter((x) => teams.some((t) => t.opp[x[2]]));
+    if (D.length >= 3) {
+      const trim = (v) => (/^-?\d+\.\d{2,}$/.test(v) ? String(Math.round(Number(v) * 10) / 10) : v);
+      teams.forEach((t) => { t.stats.defense = D.map((x) => trim(t.opp[x[2]] ?? '')); });
+      const oi = cats.findIndex((c) => c.key === 'receiving');
+      cats.splice(oi >= 0 ? oi + 1 : 0, 0, { key: 'defense', title: 'Defense', labels: D.map((x) => x[0]), names: D.map((x) => x[1]), ids: D.map((x) => 'opp.' + x[2]),
+        low: D.map((x) => !x[3]) });
+    }
   }
-  return { lg, cats: cats.filter((c) => teams.some((t) => t.stats[c.key]?.length)), teams };
+  // Which columns rank fewest-first (giveaways, penalties, what the defense allowed).
+  const LOW = /^(totalGiveaways|Giveaways|Interceptions thrown|Fumbles lost|Fumbles|totalPenalties|totalPenaltyYards|interceptions|sacks|sackYardsLost|fumblesLost|rushingFumbles|rushingFumblesLost|avgTurnovers|turnovers|avgGoalsAgainst|goalsAgainst|penaltyMinutes|ERA|WHIP|errors|avgFouls|fouls)$/;
+  for (const c of cats) if (!c.low) c.low = c.ids.map((id) => (c.key === 'passing' && /^(interceptions|sacks|sackYardsLost)$/.test(id)) || (c.key !== 'passing' && LOW.test(id)));
+  const season0 = Number(d.requestedSeason?.year || d.season?.year) || Number(season) || null;
+  return { lg, season: season0, cats: cats.filter((c) => teams.some((t) => t.stats[c.key]?.length)), teams };
 }
 
 /* ---------- one game ---------- */
