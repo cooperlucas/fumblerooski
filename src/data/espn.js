@@ -967,7 +967,7 @@ export async function getTeamPlace(lg, id, season, confId) {
 // The feed sends dozens of team stats per group; these are the ones worth a glance, per sport.
 const TEAM_STATS = {
   football: [['Offense', [['passing', 'totalPointsPerGame', 'Points / game'], ['passing', 'yardsPerGame', 'Yards / game'], ['passing', 'passingYardsPerGame', 'Pass yds / game'], ['rushing', 'rushingYardsPerGame', 'Rush yds / game'], ['passing', 'completionPct', 'Comp %'], ['rushing', 'yardsPerRushAttempt', 'Yds / rush'], ['passing', 'passingTouchdowns', 'Pass TD'], ['rushing', 'rushingTouchdowns', 'Rush TD']]],
-    ['Defense', [['opp:passing', 'totalPointsPerGame', 'Pts allowed / game'], ['opp:passing', 'yardsPerGame', 'Yds allowed / game'], ['opp:passing', 'netPassingYardsPerGame', 'Pass yds allowed'], ['opp:rushing', 'rushingYardsPerGame', 'Rush yds allowed'],
+    ['Defense', [['opp:passing', 'totalPointsPerGame', 'Points / game'], ['opp:passing', 'yardsPerGame', 'Yards / game'], ['opp:passing', 'netPassingYardsPerGame', 'Pass yds / game'], ['opp:rushing', 'rushingYardsPerGame', 'Rush yds / game'],
       ['defensive', 'sacks', 'Sacks'], ['defensive', 'tacklesForLoss', 'TFL'], ['defensiveInterceptions', 'interceptions', 'INT'], ['general', 'fumblesRecovered', 'Fumbles rec']]],
     ['Situational', [['miscellaneous', 'thirdDownConvPct', '3rd down %'], ['miscellaneous', 'fourthDownConvPct', '4th down %'], ['miscellaneous', 'redzoneScoringPct', 'Red zone %'], ['miscellaneous', 'turnOverDifferential', 'TO margin'], ['miscellaneous', 'totalPenaltyYards', 'Penalty yds'], ['kicking', 'fieldGoalPct', 'FG %']]]],
   basketball: [['Offense', [['offensive', 'avgPoints', 'Points'], ['offensive', 'fieldGoalPct', 'FG %'], ['offensive', 'threePointFieldGoalPct', '3PT %'], ['offensive', 'freeThrowPct', 'FT %'], ['offensive', 'avgAssists', 'Assists'], ['offensive', 'avgTurnovers', 'Turnovers']]],
@@ -977,6 +977,20 @@ const TEAM_STATS = {
   baseball: [['Batting', [['batting', 'avg', 'AVG'], ['batting', 'OPS', 'OPS'], ['batting', 'homeRuns', 'HR'], ['batting', 'runs', 'Runs'], ['batting', 'stolenBases', 'SB']]],
     ['Pitching', [['pitching', 'ERA', 'ERA'], ['pitching', 'WHIP', 'WHIP'], ['pitching', 'strikeouts', 'Strikeouts'], ['pitching', 'saves', 'Saves'], ['fielding', 'errors', 'Errors']]]],
 };
+// A team's season stats from ESPN's core service, which ranks every stat against the league ({ name: { value, rank } }).
+async function coreTeamStats(lg, id, season) {
+  const L = LEAGUE[lg];
+  const d = await get(`https://sports.core.api.espn.com/v2/sports/${L.sport}/leagues/${L.slug}/seasons/${season}/types/2/teams/${encodeURIComponent(id)}/statistics?lang=en&region=us`);
+  const out = {};
+  (d.splits?.categories || []).forEach((c) => (c.stats || []).forEach((x) => { const k = `${c.name}.${x.name}`; if (!(k in out)) out[k] = { value: x.value, display: String(x.displayValue ?? ''), rank: Number(x.rank) || 0 }; }));
+  return out;
+}
+// NFL red zone for every team (the league table doesn't carry it): one read per team, so only when asked for.
+export const RED_ZONE = [['SCORE%', 'Red zone scoring %', 'redzoneScoringPct'], ['TD%', 'Red zone touchdown %', 'redzoneTouchdownPct'], ['FG%', 'Red zone field goal %', 'redzoneFieldGoalPct', true]];
+export async function getRedZone(lg, season, ids) {
+  const rows = await Promise.all(ids.map(async (id) => { try { const c = await coreTeamStats(lg, id, season); return [id, RED_ZONE.map((x) => { const v = c[`miscellaneous.${x[2]}`]?.value; return v == null ? '' : String(Math.round(v * 10) / 10); })]; } catch { return [id, null]; } }));
+  return Object.fromEntries(rows.filter((r) => r[1]));
+}
 export async function getTeamStatsFor(lg, id, season) {
   const L = LEAGUE[lg];
   const yr = season ? { season: String(season) } : {};
@@ -1026,9 +1040,14 @@ export async function getTeamStatsFor(lg, id, season) {
     const vals = table.teams.map((t) => num(t.stats[g.key]?.[i])).filter((v) => v != null);
     return { rank: 1 + vals.filter((v) => (low ? v < me : v > me)).length, cat: g.key, col: g.ids[i] };
   };
+  // Stats the league table lacks (TFL, red zone) still get the core service's rank, just without a table to open.
+  let core = {};
+  try { if (season) core = await coreTeamStats(lg, id, season); } catch { core = {}; }
+  const coreRank = (c, n) => (c.startsWith('opp:') ? 0 : core[`${c}.${n}`]?.rank || Object.entries(core).find(([k]) => k.endsWith('.' + n))?.[1]?.rank || 0);
   const groups = (TEAM_STATS[L.sport] || []).map(([title, list]) => ({
     title,
-    items: list.map(([c, n, label]) => { const x = find(c, n); if (!x) return null; const r = rankOf(c, n);
+    items: list.map(([c, n, label]) => { const x = find(c, n); if (!x) return null; let r = rankOf(c, n);
+      if (!r && table) { const cr = coreRank(c, n); if (cr > 0 && cr <= table.teams.length) r = { rank: cr, cat: lg === 'nfl' && n === 'redzoneScoringPct' ? 'redzone' : '', col: lg === 'nfl' && n === 'redzoneScoringPct' ? 'redzoneScoringPct' : '' }; }
       if (n === 'redzoneScoringPct' && !Number(x.value) && !Number(x.displayValue)) return null; // college sends 0.00 here
       return { label, value: String(x.displayValue ?? ''), rank: r?.rank || 0, cat: r?.cat || '', col: r?.col || '' }; }).filter((x) => x && x.value),
   })).filter((g) => g.items.length);

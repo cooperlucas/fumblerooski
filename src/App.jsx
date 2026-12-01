@@ -2,7 +2,7 @@ import { FEEDBACK_EMAIL, APP_VERSION } from './config.js';
 import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disableAlerts, syncAlerts, testAlert } from './alerts.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEAGUES, LEAGUE } from './data/leagues.js';
-import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK } from './data/espn.js';
+import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK } from './data/espn.js';
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
@@ -1066,6 +1066,9 @@ function TeamStats({ lg, preset }) {
     return () => clearTimeout(h);
   });
   const newest = top || preset?.season || curYr;
+  // NFL red zone: its own group, read team by team only once someone opens it.
+  const rzOn = lg === 'nfl' && catKey === 'redzone';
+  const rz = useQuery(rzOn && q.data ? `rz:${lg}:${q.data.season}` : null, () => getRedZone(lg, q.data.season, q.data.teams.map((t) => t.team.id)), () => 1800000);
   const years = newest ? Array.from({ length: 6 }, (_, i) => newest - i) : [];
   const filters = useLeaderFilters(lg);
   const [fid, setFid] = useSticky('tsfilter:' + lg, 'all');
@@ -1076,6 +1079,11 @@ function TeamStats({ lg, preset }) {
   const ORDER = ['offensive', 'defensive', 'differential'];
   const rank = (c) => { const i = ORDER.indexOf(c.key.toLowerCase()); return i >= 0 ? i : c.key.toLowerCase() === 'general' ? 99 : 50; };
   const cats = [...q.data.cats].sort((a, b) => rank(a) - rank(b));
+  if (lg === 'nfl') {
+    const mi = cats.findIndex((c) => c.key === 'miscellaneous');
+    cats.splice(mi >= 0 ? mi + 1 : cats.length, 0, { key: 'redzone', title: 'Red Zone', labels: RED_ZONE.map((x) => x[0]), names: RED_ZONE.map((x) => x[1]), ids: RED_ZONE.map((x) => x[2]), low: RED_ZONE.map((x) => !!x[3]) });
+    if (rz.data) q.data.teams.forEach((t) => { if (rz.data[t.team.id]) t.stats.redzone = rz.data[t.team.id]; });
+  }
   if (!cats.length) return <Empty>No team stats listed for {LEAGUE[lg].name} right now.</Empty>;
   const cat = cats.find((c) => c.key === catKey) || cats[0];
   // Opened from a team page: start on that stat's column, best first (fewest first where fewer is better).
@@ -1103,7 +1111,8 @@ function TeamStats({ lg, preset }) {
       <div className="statbar" style={{ marginTop: 6 }}>
         <span className="stamp" style={{ margin: 0 }}>{div ? 'FCS · ' : ''}Sorted by {cat.names[sort.col] || cat.labels[sort.col]}, {sort.dir < 0 ? 'most first' : 'fewest first'}</span>
       </div>
-      <div className="card pbox" style={{ marginTop: 10 }}>
+      {cat.key === 'redzone' && !rows.length ? (rz.error ? <Problem error={rz.error} retry={rz.reload} /> : <div style={{ marginTop: 10 }}><Loading rows={8} /></div>) : null}
+      <div className="card pbox" style={{ marginTop: 10, display: cat.key === 'redzone' && !rows.length ? 'none' : undefined }}>
         <table>
           <thead><tr><th scope="col" className="who">{cat.title}</th>{cat.labels.map((l, i) => <th scope="col" key={i} className={'sort' + (sort.col === i ? ' on' : '')} aria-sort={sort.col === i ? (sort.dir < 0 ? 'descending' : 'ascending') : undefined} onClick={() => pickCol(i)}>{l}{sort.col === i ? (sort.dir < 0 ? ' ▾' : ' ▴') : ''}</th>)}</tr></thead>
           <tbody>

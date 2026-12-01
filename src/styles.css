@@ -467,7 +467,7 @@ button.pick.date { cursor: pointer; }
 .kv .krank.top { color: var(--green, #2FBF71); }
 .kv .krank.bot { color: var(--pink); }
 .kv .kvtap { display: block; text-align: left; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.pbox tr.me th, .pbox tr.me td { background: color-mix(in srgb, var(--yellow) 16%, transparent); }
+.pbox tr.me th, .pbox tr.me td { background: color-mix(in srgb, var(--yellow) 16%, var(--panel)); } /* solid: the name cell stays pinned over the scrolling numbers */
 .lead .lcat { display: block; font-size: 10px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--teal); }
 .lead.tl.more { padding-left: 40px; background: var(--panel2); }
 .lead.tl.more + .lead.tl.top, .lead.tl.top + .lead.tl.top { border-top: 1px solid var(--rule); }
