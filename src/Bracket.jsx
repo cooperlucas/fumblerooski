@@ -92,9 +92,14 @@ export function layoutTree(b, d) {
   for (let i = base - 1; i >= 0; i--) {
     let spare = top + d.label + S[base] * d.pitch + boxH / 2;
     const used = new Map();
+    // A round the same size as the next (CFP first round into quarterfinals with byes): one game feeds one game,
+    // so a game with no known path yet takes the next open spot beside a game in the following round.
+    const oneToOne = S[i] === S[i + 1];
+    const open = oneToOne ? cols[i + 1].items.filter((it) => !(it.g && b.rounds[i].games.some((g) => g.next?.id === it.g.id))) : [];
     for (const g of b.rounds[i].games) {
       const n = g.next && where.get(g.next.id);
       if (n) { const k = used.get(g.next.id) || 0; used.set(g.next.id, k + 1); place(i, g, n.c + (k ? boxH + 6 : 0)); }
+      else if (open.length) { const it = open.shift(); place(i, g, it.c + d.rh / 2); cols[i].items[cols[i].items.length - 1].to = it; } // level with the lower spot: the winner plays the bye seed
       else { place(i, g, spare); spare += d.pitch; }
     }
   }
@@ -122,6 +127,7 @@ export function layoutTree(b, d) {
     const x2 = col.x;
     const feeders = it.g ? ['away', 'home'].map((sd) => it.g.from[sd]).filter(Boolean).map((id) => ({ id, ...where.get(id) })).filter((f) => f.col != null) : [];
     if (feeders.length) feeders.forEach((f) => lines.push({ x1: cols[f.col].x + d.colW, y1: f.c, x2, y2: it.c, from: f.id, to: it.g.id }));
+    else if (i <= base && cols[i - 1].items.some((p) => p.to === it)) cols[i - 1].items.filter((p) => p.to === it).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: p.c, from: p.g?.id, to: it.g?.id }));
     else if (i > base && !(b.t.reseed || []).includes(i)) [cols[i - 1].items[2 * k], cols[i - 1].items[2 * k + 1]].filter(Boolean).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: it.c, from: p.g?.id, to: it.g?.id }));
   }));
   const height = Math.max(...cols.flatMap((c) => c.items.map((x) => x.c + boxH / 2))) + 16;
