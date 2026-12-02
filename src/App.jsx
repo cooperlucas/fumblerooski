@@ -3325,27 +3325,6 @@ function SearchHistoryRow() {
     </button>
   );
 }
-// One pinned team's tile line: a live game, else a game today or one that just ended, else the next one.
-function tileLine(t, games) {
-  const mine = games.filter((g) => g.lg === t.lg && (g.home.id === t.id || g.away.id === t.id));
-  const live = mine.find((g) => g.state === 'live');
-  if (live) return { text: shortStatus(statusLabel(live)).replace(/ - /, ' ').toUpperCase(), live: true };
-  const now = Date.now();
-  const last = mine.filter((g) => g.state === 'final' && now - Date.parse(g.date) < 3 * 86400000).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
-  const next = mine.filter((g) => g.state === 'pre' && Date.parse(g.date) > now - 3600000).sort((a, b) => Date.parse(a.date) - Date.parse(b.date))[0];
-  const today = next && new Date(next.date).toDateString() === new Date().toDateString();
-  if (last && !today) {
-    const me = last.home.id === t.id ? last.home : last.away, them = me === last.home ? last.away : last.home;
-    const a = Number(me.score), b = Number(them.score);
-    return { text: `${a > b ? 'W' : a < b ? 'L' : 'T'} ${a}-${b}` };
-  }
-  if (next) {
-    const d = new Date(next.date);
-    const when = today ? fmtTime(next.date) : Date.parse(next.date) - now < 6 * 86400000 ? `${d.toLocaleDateString([], { weekday: 'short' })} ${fmtTime(next.date)}` : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-    return { text: when.replace(/:00(?=\s?[AP]M)/i, '').replace(/\s?([AP])M/i, (m, x) => x.toLowerCase()) };
-  }
-  return null;
-}
 function Search() {
   const [text, setText] = useState('');
   const q0 = useQuery('teams:all', loadAllTeams, () => 0);
@@ -3379,12 +3358,6 @@ function Search() {
   const leagues = term ? LEAGUES.filter((l) => l.name.toLowerCase().includes(term) || l.short.toLowerCase().includes(term)) : [];
   const recents = useRecents();
   const [swiped, setSwiped] = useState(null);
-  // Your teams' latest and next games for the tiles (the same read Scores uses for Your Teams).
-  const fkey = favs.map(favKey).sort().join(',');
-  const fg = useQuery(favs.length ? `upcoming:${fkey}` : null,
-    async () => (await Promise.all(favs.map((f) => getTeamGames(f.lg, f.id).catch(() => [])))).flat(), () => 600000);
-  const today = useDay(0);
-  const tileGames = useMemo(() => [...(today.data?.games || []), ...(fg.data || [])], [today.data, fg.data]);
   // A typed search counts once you've stopped on it (tapped search, or left with words in the box and nothing tapped).
   const typed = useRef('');
   const tapped = useRef(false);
@@ -3416,14 +3389,13 @@ function Search() {
               <section className="sec">
                 <H2>Your Teams</H2>
                 <div className="ftiles">
-                  {favs.map((t) => { const ln = tileLine(t, tileGames); return (
+                  {favs.map((t) => (
                     <button key={favKey(t)} className="ftile" onClick={() => { tapped.current = true; go(`team/${t.lg}/${t.id}`); }}>
-                      <span className="flg">{LEAGUE[t.lg]?.short}</span>
                       <Blob team={t} size={46} radius={13} />
                       <span className="fnm">{t.name}</span>
-                      <span className={'fln' + (ln?.live ? ' live' : '')}>{ln?.text || '\u00a0'}</span>
+                      {LEAGUE[t.lg]?.college ? <span className="flg">{LEAGUE[t.lg]?.short}</span> : null}
                     </button>
-                  ); })}
+                  ))}
                 </div>
               </section>
             ) : null}
