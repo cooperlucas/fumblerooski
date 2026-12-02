@@ -5,7 +5,7 @@
 // Feed: ESPN's public site API. It is unofficial and its terms do not cover commercial use,
 // so treat it as private-beta only.
 
-import { tourneyById, buildBracket, forSeason, proRounds, seasonOf } from './bracket.js';
+import { tourneyById, buildBracket, forSeason, proRounds, seasonOf, knockoutRounds, regionOf } from './bracket.js';
 import { LEAGUE, LEAGUES } from './leagues.js';
 import { scrub, cleanText } from './guard.js';
 import { COLLEGE_COLORS, PRO_COLORS } from './teamColors.js';
@@ -532,6 +532,61 @@ async function proBracket(t, season) {
   const pr = proRounds(t, games);
   return buildBracket(pr.t, pr.games, { plainSeeds: seeds, groups });
 }
+// March: every postseason game from mid-March into April, a day at a time (one read per league and day serves the NCAA
+// tournament and the NIT or WBIT alike; days already played are kept). Then this tournament's games by note, rounds
+// from the results, regions from the notes.
+const madDays = new Map(); // 'lg:YYYYMMDD' -> { at, games }
+async function madnessBracket(t, season, past) {
+  const now = new Date();
+  const ymd = (x) => `${x.getUTCFullYear()}${String(x.getUTCMonth() + 1).padStart(2, '0')}${String(x.getUTCDate()).padStart(2, '0')}`;
+  const today = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const days = [];
+  for (let x = new Date(Date.UTC(season, 2, 10)); x <= new Date(Date.UTC(season, 3, 10)); x = new Date(x.getTime() + 864e5)) { const d = ymd(x); if (d <= today) days.push(d); }
+  const L = LEAGUE[t.lg];
+  const read = async (d) => {
+    const k = `${t.lg}:${d}`, hit = madDays.get(k);
+    const settled = d < today && hit && hit.games.every((g) => g.state !== 'live');
+    if (hit && (settled || Date.now() - hit.at < 20000)) return hit.games;
+    const data = await get(url(SITE, t.lg, '/scoreboard', { ...(L.params || {}), dates: d }));
+    const games = (data.events || []).filter((e) => Number(e.season?.type) === 3).map((e) => normEvent(e, t.lg)).filter((g) => g.id && !g.ghost);
+    madDays.set(k, { at: Date.now(), games });
+    return games;
+  };
+  const queue = [...days], got = [];
+  let fails = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let d = queue.shift(); d; d = queue.shift()) { try { got.push(...(await read(d))); } catch { fails++; } }
+  }));
+  if (days.length && fails === days.length) throw new FeedError('Could not reach the scores feed.', 503);
+  const mine = got.filter((g) => t.pick(String(g.note || '')));
+  const kr = knockoutRounds(t, mine, past);
+  // Regions: each team's region from its own games' notes (the later rounds say it best).
+  let groups = null;
+  if (t.seeded) {
+    groups = {};
+    // The regional rounds name the region best (some years' early-round notes name the site instead).
+    const late = kr.games.filter((g) => /sweet|elite/i.test(g.note));
+    for (const g of late.length ? late : kr.games) { const r = regionOf(g.seriesNote); if (r) for (const tm of [g.away, g.home]) if (tm.abbr) groups[tm.abbr] = r; }
+    // Then back through the earlier rounds: whoever a team played is from its region too.
+    const back = [...kr.games].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    for (let pass = 0; pass < 3; pass++) for (const g of back) { const r = groups[g.away.abbr] || groups[g.home.abbr]; if (r && !/final four|championship/i.test(g.note)) for (const tm of [g.away, g.home]) if (tm.abbr && !groups[tm.abbr]) groups[tm.abbr] = r; }
+  }
+  // The bracket's order: regions as the Final Four pairs them, and each region in seed order (1-16, 8-9, 5-12, 4-13, ...).
+  let order = null;
+  if (groups) {
+    const regs = [];
+    for (const g of kr.games.filter((x) => /final four/i.test(x.note))) for (const tm of [g.away, g.home]) { const r = groups[tm.abbr]; if (r && !regs.includes(r)) regs.push(r); }
+    for (const r of Object.values(groups)) if (!regs.includes(r)) regs.push(r);
+    const seedOf = new Map();
+    for (const g of kr.games) for (const tm of [g.away, g.home]) { const n = Number(tm.rank); if (tm.abbr && n > 0 && n <= 16) seedOf.set(tm.abbr, n); }
+    if (seedOf.size >= 48) {
+      order = [];
+      const seq = [1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15];
+      for (const r of regs) for (const sd of seq) for (const [abbr, n] of seedOf) if (n === sd && groups[abbr] === r) order.push(abbr);
+    }
+  }
+  return buildBracket(kr.t, kr.games, { groups, order });
+}
 // A past season of a day-by-day tournament (MLS): its game days from that season's calendar, October on.
 async function pastDayBracket(t, season) {
   const cal = await get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), dates: String(season) }));
@@ -568,6 +623,7 @@ export async function getBracket(id, season) {
   if (!t) throw new FeedError('No such tournament.', 404);
   if (t.fetch === 'days') return season ? pastDayBracket(t, season) : dayBracket(t);
   if (t.fetch === 'pro') return proBracket(t, season || seasonOf(t));
+  if (t.fetch === 'madness') return madnessBracket(t, season || seasonOf(t), !!season);
   // A past season reads a week further each way (playoff calendars moved around over the years).
   const weeks = season ? [[2, 10], [2, 11], ...t.weeks.filter(([ty, w]) => !(ty === 2 && w < 12))] : t.weeks;
   const res = await Promise.allSettled(weeks.map(([type, week]) => get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), groups: t.group, seasontype: String(type), week: String(week), limit: '300', ...(season ? { dates: String(season) } : {}) }))));

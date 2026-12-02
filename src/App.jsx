@@ -731,7 +731,7 @@ function LeaguePage({ lg, focus, start, startDay, startTourney }) {
       {tab === 'bracket' && tourneys.length ? (
         <>
           <BracketPage key={tid} id={tid} embedded picker={tourneys.length > 1 ? (
-            <Picker label="Division" value={tid} onChange={setTid}>{tourneys.map((t) => <option key={t.id} value={t.id}>{t.id === 'cfp' ? 'CFP' : (divs.find((d) => d.id === t.div)?.label || t.short) + ' · ' + t.name.replace(/^D-I+\s+|^FCS\s+/, '')}</option>)}</Picker>
+            <Picker label="Division" value={tid} onChange={setTid}>{tourneys.map((t) => <option key={t.id} value={t.id}>{t.id === 'cfp' ? 'CFP' : !t.div && t.fetch === 'madness' ? t.name.replace(/^Women's /, '') : (divs.find((d) => d.id === t.div)?.label || t.short) + ' · ' + t.name.replace(/^D-I+\s+|^FCS\s+/, '')}</option>)}</Picker>
           ) : null} />
         </>
       ) : tab === 'rankings' ? <Rankings lg={lg} focus={focus} /> : tab === 'scores' ? <LeagueScores lg={lg} startDay={startDay} /> : (

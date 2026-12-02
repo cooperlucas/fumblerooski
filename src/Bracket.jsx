@@ -261,7 +261,7 @@ export function BracketPage({ id, embedded, picker }) {
               L.cols[sp].items.slice(gi * per, (gi + 1) * per).forEach((it) => [it.g?.away, it.g?.home].forEach((tm) => { const k = tm && b.groups[tm.abbr]; if (k) n.set(k, (n.get(k) || 0) + 1); }));
               return [...n.entries()].sort((a, b2) => b2[1] - a[1])[0]?.[0] || t.seeded[gi];
             };
-            return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it ? <div key={grp} className="bkgrp" style={{ left: L.cols[sp].x, top: Y0 + it.c - L.boxH / 2 - d.label - 2 }}>{nameOf(gi)}</div> : null; });
+            return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it && nameOf(gi) ? <div key={gi} className="bkgrp" style={{ left: L.cols[sp].x, top: Y0 + it.c - L.boxH / 2 - d.label - 2 }}>{nameOf(gi)}</div> : null; });
           })() : null}
           {L.cols.map((c, i) => c.items.map((it, k) => (
             <Match key={i + ':' + k} g={it.g} adv={it.adv} multi={roundDays(c.r).length > 1} x={c.x} y={Y0 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
