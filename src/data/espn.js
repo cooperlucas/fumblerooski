@@ -630,6 +630,13 @@ function overallOf(entry) {
   const t = stat(entry, 'ties', 'otLosses', 'draws');
   return [w || '0', l || '0', ...(t && t !== '0' ? [t] : [])].join('-');
 }
+// Games back, for the pro leagues that rank that way (MLB, NBA, WNBA). The leader shows "-".
+const hasGB = (L) => !L.college && (L.sport === 'baseball' || L.sport === 'basketball');
+function gbOf(entry, L) {
+  if (!hasGB(L)) return '';
+  const v = String(stat(entry, 'gamesBehind') ?? '').trim();
+  return v === '' || v === '0' || v === '0.0' ? '-' : v;
+}
 function col2Of(entry, L) {
   if (L.sport === 'hockey' || L.sport === 'soccer') return ['PTS', stat(entry, 'points')];
   if (L.college) {
@@ -678,7 +685,7 @@ function standingGroups(data, lg) {
       const confName = shortGroup(full);
       const subs = (node.children || []).filter((c) => c.standings?.entries?.length).map((c) => ({
         name: shortGroup(String(c.name || c.abbreviation || '')).replace(new RegExp('^' + confName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[-–]\\s*', 'i'), '').replace(/^.*\s[-–]\s/, ''),
-        rows: all(c).map((e) => { const [, v] = col2Of(e, L); return { team: normTeam(e.team, lg), overall: overallOf(e), col2: v, seed: seedOf(e) }; })
+        rows: all(c).map((e) => { const [, v] = col2Of(e, L); return { team: normTeam(e.team, lg), overall: overallOf(e), col2: v, gb: gbOf(e, L), seed: seedOf(e) }; })
           .sort(bySeed),
       }));
       const rows = subs.flatMap((x) => x.rows);
@@ -690,12 +697,12 @@ function standingGroups(data, lg) {
       let label = 'REC';
       const rows = entries.map((e) => {
         const [lab, v] = col2Of(e, L); label = lab;
-        return { team: normTeam(e.team, lg), overall: overallOf(e), col2: v, seed: seedOf(e) };
+        return { team: normTeam(e.team, lg), overall: overallOf(e), col2: v, gb: gbOf(e, L), seed: seedOf(e) };
       });
       // College always; pros when every team has a seed (the NBA feed sometimes lists a division worst to first).
       if (L.college || rows.every((r) => Number.isFinite(r.seed))) rows.sort(bySeed);
       const full = node.name || node.abbreviation || L.name;
-      groups.push({ name: shortGroup(full), full, col2Label: label, rows });
+      groups.push({ name: shortGroup(full), full, col2Label: label, gb: hasGB(L), rows });
     }
     (node.children || []).forEach((c) => walk(c, depth + 1));
   };

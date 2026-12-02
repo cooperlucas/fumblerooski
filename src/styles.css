@@ -972,3 +972,5 @@ button.pick.date { cursor: pointer; }
 /* Score rows: name and record stay on one line (NameLine shrinks the type first). */
 .grow .nm .nmt.one { white-space: nowrap; overflow: hidden; }
 .filters .pick:only-child { flex: 0 1 210px; max-width: 100%; } /* one game filter: the same width on Scores and on a league's schedule */
+.srow .gb, .shead .gbh { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.srow .gb { font-weight: 700; color: var(--soft); }
