@@ -2623,8 +2623,8 @@ function LiveRink({ ice, pbp, game, L, onAll, rink }) {
 /* ---------- soccer: every shot on the pitch. Away attacks right, home attacks left. ---------- */
 const PITCH_KINDS = [['goal', 'Goal'], ['save', 'Saved'], ['miss', 'Off target'], ['block', 'Blocked'], ['post', 'Woodwork']];
 function PitchChart({ shots, game }) {
-  const [per, setPer] = useState(0);
-  const [off, setOff] = useState({}); // kinds switched off
+  const [per, setPer] = useSticky('chartper', 0);
+  const [off, setOff] = useSticky('chartoff', {}); // kinds switched off
   const cc = chartColors(game.away, game.home);
   const col = (side) => (side === 'away' ? cc.away.main : cc.home.main);
   const periods = [...new Set(shots.map((s) => s.period))].filter(Boolean).sort((a, b) => a - b);
@@ -2692,9 +2692,9 @@ const PLAY_KINDS = {
 };
 function PlayByPlay({ pbp, game, L }) {
   const periods = [...new Set(pbp.map((p) => p.period))].sort((a, b) => a - b);
-  const [per, setPer] = useState(null);
+  const [per, setPer] = useSticky('pbpper', null);
   const [show, setShow] = useState(true);
-  const [kind, setKind] = useState('all');
+  const [kind, setKind] = useSticky('pbpkind', 'all');
   const [teamOn, flipTeam] = useToggles([game.away.id, game.home.id]);
   const cur = per ?? 0; // All periods unless one is picked
   const live = game.state === 'live';
@@ -2732,7 +2732,7 @@ function PlayByPlay({ pbp, game, L }) {
 
 const Pct = ({ label, v, skip }) => { const p = !skip && PCT_COLS.has(label) ? pctOf(v) : ''; return p ? <small className="pct"> {p}</small> : null; };
 function BoxScore({ box, game, sport }) {
-  const [side, setSide] = useState(0);
+  const [side, setSide] = useSticky('boxside', 0); // kept for this game, so Back from a player lands on the same team
   const teams = [game.away, game.home];
   const cur = box[side];
   const linkPlayers = isCovered(useCovered(game.lg), teams[side].id); // no player pages for small-college opponents
