@@ -396,7 +396,7 @@ function Scores() {
         <>
           <div className="sechead" style={{ marginTop: 14 }}>
             <H2>{LEAGUE[pickL].name}</H2>
-            <button className="link" onClick={() => go(`league/${pickL}`)}>Schedule ›</button>
+            <button className="link" onClick={() => { gfHandoff[pickL] = { fid: gf.fid, sub: sub || '' }; go(`league/${pickL}`); }}>Schedule ›</button>
           </div>
           {sb.data.weeks && sb.data.current.week || gf.el ? (
             <div className="wkrow">
@@ -511,7 +511,7 @@ function LeagueScores({ lg, startDay }) {
               <span>{dateOf(dayKey).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', ...(dayKey.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })}</span>
             </button>
             {dayKey !== today ? <button className="link" onClick={() => pickDay(today)}>Today</button> : null}
-            {gf.el ? <span style={{ marginLeft: 'auto', minWidth: 0, flex: '0 1 auto', display: 'flex' }}>{gf.el}</span> : null}
+            {gf.el ? <div className="filters" style={{ margin: 0, flex: '1 1 auto', minWidth: 0 }}>{gf.el}</div> : null}
           </div>
           {cal ? (
             <div className="card pad calbox">
@@ -871,11 +871,14 @@ function useLeaderFilters(lg) {
 // College slates are huge: one dropdown narrows them to ranked teams, the power leagues, or a single conference.
 // pickDiv: when given (college football's Schedule), the other divisions sit at the bottom of the list and switch to
 // that division's slate.
+// A filter picked on Scores rides along when you tap through to that league's schedule.
+const gfHandoff = {};
 function useGameFilter(lg, sub, pickDiv) {
   const college = !!LEAGUE[lg]?.college;
   const div = sub || DIVISIONS[lg]?.[0]?.id;
   const st = useQuery(college ? `standings:${lg}${div ? ':' + div : ''}` : null, () => getStandings(lg, div), () => 600000);
   const [fid, setFid] = useSticky('gf:' + lg + (sub ? ':' + sub : ''), 'all');
+  useEffect(() => { const h = gfHandoff[lg]; if (h && (h.sub || '') === (sub || '')) { delete gfHandoff[lg]; setFid(h.fid); } }, [lg, sub, setFid]);
   const opts = useMemo(() => {
     const groups = st.data?.groups || [];
     const ids = (gs) => new Set(gs.flatMap((g) => g.rows.map((r) => r.team.id)));
@@ -886,7 +889,7 @@ function useGameFilter(lg, sub, pickDiv) {
     [...groups].sort((a, b) => a.name.localeCompare(b.name)).forEach((g) => out.push({ id: 'g:' + g.name, label: g.name, ids: ids([g]) }));
     return out;
   }, [lg, sub, st.data]);
-  if (!college) return { el: null, apply: (g) => g, on: false };
+  if (!college) return { el: null, apply: (g) => g, on: false, fid: 'all' };
   const f = opts.find((x) => x.id === fid);
   const apply = (games) => (!f ? games : f.id === 'top25' ? games.filter((g) => g.home.rank || g.away.rank) : games.filter((g) => f.ids.has(g.home.id) || f.ids.has(g.away.id)));
   const divs = pickDiv ? DIVISIONS[lg] || [] : [];
@@ -900,7 +903,7 @@ function useGameFilter(lg, sub, pickDiv) {
       {divs.length ? <optgroup label="Divisions">{divs.filter((d) => d.id !== (sub || divs[0].id)).map((d) => <option key={d.id} value={'div:' + d.id}>{d.label}</option>)}</optgroup> : null}
     </Picker>
   );
-  return { el, apply, on: !!f, label: f?.label };
+  return { el, apply, on: !!f, label: f?.label, fid: f ? fid : 'all' };
 }
 // A player's headline stat → the leader board it ranks on (the names differ for some hoops stats).
 const BOARD_ALIAS = { avgPoints: 'pointsPerGame', avgRebounds: 'reboundsPerGame', avgAssists: 'assistsPerGame', fieldGoalPct: 'fieldGoalPercentage' };
