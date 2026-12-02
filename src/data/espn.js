@@ -5,7 +5,7 @@
 // Feed: ESPN's public site API. It is unofficial and its terms do not cover commercial use,
 // so treat it as private-beta only.
 
-import { tourneyById, buildBracket, forSeason } from './bracket.js';
+import { tourneyById, buildBracket, forSeason, proRounds, seasonOf } from './bracket.js';
 import { LEAGUE, LEAGUES } from './leagues.js';
 import { scrub, cleanText } from './guard.js';
 import { COLLEGE_COLORS, PRO_COLORS } from './teamColors.js';
@@ -494,6 +494,44 @@ async function dayBracket(t) {
   return buildBracket(t, games, { seeds });
 }
 
+// Pro playoffs for a season. NFL: the playoff weeks of that season's scoreboard. NBA, NHL, MLB: every team's postseason
+// schedule (the scoreboards only go a day at a time). Seeds from that season's standings.
+async function proBracket(t, season) {
+  const L = LEAGUE[t.lg];
+  let games = [];
+  if (t.lg === 'nfl') {
+    const res = await Promise.allSettled([1, 2, 3, 4, 5].map((w) => get(url(SITE, t.lg, '/scoreboard', { seasontype: '3', week: String(w), dates: String(season) }))));
+    games = res.flatMap((r) => (r.status === 'fulfilled' ? r.value.events || [] : [])).map((e) => normEvent(e, t.lg));
+  } else {
+    // Today's teams, plus that season's (a franchise that's since moved or folded has its own id).
+    const ids = new Set((await listTeams(t.lg)).map((tm) => String(tm.id)));
+    try {
+      const st0 = await get(url(V2, t.lg, '/standings', { season: String(season) }));
+      const walk0 = (n) => { for (const e of n.standings?.entries || []) if (e.team?.id) ids.add(String(e.team.id)); (n.children || []).forEach(walk0); };
+      walk0(st0);
+    } catch { /* today's teams */ }
+    const teams = [...ids].map((id) => ({ id }));
+    const res = await Promise.allSettled(teams.map((tm) => get(url(SITE, t.lg, `/teams/${encodeURIComponent(tm.id)}/schedule`, { season: String(season), seasontype: '3' }))));
+    const seen = new Set();
+    for (const r of res) if (r.status === 'fulfilled') for (const e of r.value.events || []) { const g = normEvent(e, t.lg); if (g.id && !seen.has(g.id)) { seen.add(g.id); games.push(g); } }
+  }
+  games = games.filter((g) => g.id && !g.ghost && !/pro bowl|all-?star/i.test(g.note || '') && !/^(afc|nfc)$/i.test(g.away.abbr || ''));
+  // Seeds, and each team's conference (league) for labeling the bracket's halves.
+  const seeds = {}, groups = {};
+  try {
+    const st = await get(url(V2, t.lg, '/standings', { season: String(season) }));
+    const walk = (n, grp) => {
+      for (const e of n.standings?.entries || []) {
+        const v = Number((e.stats || []).find((x) => x.name === 'playoffSeed')?.value);
+        if (e.team?.abbreviation) { if (v > 0) seeds[e.team.abbreviation] = v; if (grp) groups[e.team.abbreviation] = grp; }
+      }
+      (n.children || []).forEach((c) => walk(c, grp || t.seeded.find((x) => new RegExp(`\\b${x}`, 'i').test(c.name || '') || new RegExp(`^${x}`, 'i').test(c.abbreviation || ''))));
+    };
+    walk(st, null);
+  } catch { /* no seeds */ }
+  const pr = proRounds(t, games);
+  return buildBracket(pr.t, pr.games, { plainSeeds: seeds, groups });
+}
 // A past season of a day-by-day tournament (MLS): its game days from that season's calendar, October on.
 async function pastDayBracket(t, season) {
   const cal = await get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), dates: String(season) }));
@@ -529,6 +567,7 @@ export async function getBracket(id, season) {
   const t = forSeason(tourneyById(id), season);
   if (!t) throw new FeedError('No such tournament.', 404);
   if (t.fetch === 'days') return season ? pastDayBracket(t, season) : dayBracket(t);
+  if (t.fetch === 'pro') return proBracket(t, season || seasonOf(t));
   // A past season reads a week further each way (playoff calendars moved around over the years).
   const weeks = season ? [[2, 10], [2, 11], ...t.weeks.filter(([ty, w]) => !(ty === 2 && w < 12))] : t.weeks;
   const res = await Promise.allSettled(weeks.map(([type, week]) => get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), groups: t.group, seasontype: String(type), week: String(week), limit: '300', ...(season ? { dates: String(season) } : {}) }))));

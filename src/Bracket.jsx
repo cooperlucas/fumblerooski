@@ -1,7 +1,7 @@
 // Tournament brackets, drawn like a TV bracket: rounds as columns, thin connector lines, scroll sideways through the rounds.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getBracket, ensureColors, liveColor } from './data/espn.js';
-import { TOURNEYS, tourneyById, tourneyFor, tourneyInSeason, pathOf, winnerOf, realTeam, roundOf, FIRST_YEAR } from './data/bracket.js';
+import { TOURNEYS, tourneyById, tourneyFor, tourneyInSeason, pathOf, winnerOf, realTeam, roundOf, FIRST_YEAR, seasonOf, defaultSeason } from './data/bracket.js';
 import { useQuery, useFavs, favKey } from './data/store.js';
 import { go, Loading, Problem, Empty, Stamp, useSticky, statusLabel, shortStatus, fmtTime } from './ui.jsx';
 
@@ -13,8 +13,10 @@ export const Trophy = ({ size = 16 }) => (
 
 const bracketRefresh = (b) => (b?.rounds?.some((r) => r.games.some((g) => g.state === 'live')) ? 30000 : 300000);
 export function useBracket(id, season) { return useQuery(id ? `bracket:${id}${season ? ':' + season : ''}` : null, () => getBracket(id, season || undefined), season ? () => 3600000 : bracketRefresh); }
-// The season going on now (football and soccer seasons are named for the year they start).
-const nowSeason = () => { const d = new Date(); return d.getFullYear() - (d.getMonth() < 6 ? 1 : 0); };
+// How a season reads: NBA and NHL span two years.
+const yearLabel = (t, y) => (t.lg === 'nba' || t.lg === 'nhl' ? `${y - 1}-${String(y).slice(2)}` : String(y));
+// Every tournament with past seasons, plus whatever's on now: what a league page offers.
+export const leagueTourneys = (lg) => TOURNEYS.filter((t) => t.lg === lg && (tourneyInSeason(t) || FIRST_YEAR[t.id]));
 
 // The way in from a list of games or a game page: one slim bar per tournament in view.
 export function TourneyBar({ games, style }) {
@@ -148,10 +150,13 @@ export function BracketPage({ id, embedded }) {
   const t0 = tourneyById(id);
   // Past seasons: back as far as ESPN has the games.
   const [yr, setYr] = useSticky(`bk:${id}:yr`, null);
-  const q = useBracket(t0 ? id : null, yr);
+  // Opens on the one going on, or between seasons on the last one played.
+  const live0 = t0 ? tourneyInSeason(t0) : false;
+  const def = t0 ? defaultSeason(t0) : null;
+  const q = useBracket(t0 ? id : null, yr || (live0 ? null : def));
   const b = q.data;
   const t = b?.t || t0; // the format as that season was played
-  const years = FIRST_YEAR[id] ? Array.from({ length: nowSeason() - FIRST_YEAR[id] + 1 }, (_, i) => nowSeason() - i) : [];
+  const years = t0 && FIRST_YEAR[id] ? Array.from({ length: def - FIRST_YEAR[id] + 1 }, (_, i) => def - i) : [];
   const wide = useWide();
   const favs = useFavs();
   const favIds = useMemo(() => new Set(favs.filter((f) => t && f.lg === t.lg).map((f) => String(f.id))), [favs, t]);
@@ -173,15 +178,15 @@ export function BracketPage({ id, embedded }) {
   const yearPick = years.length > 1 ? (
     <label className="bkfollow bkyear">
       <span style={{ position: 'absolute', left: -9999 }}>Season</span>
-      <select value={yr || nowSeason()} onChange={(e) => setYr(Number(e.target.value) === nowSeason() ? null : Number(e.target.value))}>
-        {years.map((y) => <option key={y} value={y}>{y}</option>)}
+      <select value={yr || def} onChange={(e) => setYr(Number(e.target.value) === def ? null : Number(e.target.value))}>
+        {years.map((y) => <option key={y} value={y}>{yearLabel(t0, y)}</option>)}
       </select>
       <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4 L6 8 L10 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </label>
   ) : null;
   if (q.loading && !b) return <>{yearPick ? <div className="bkbar">{yearPick}</div> : null}<Loading rows={6} /></>;
   if (q.error && !b) return <>{yearPick ? <div className="bkbar">{yearPick}</div> : null}<Problem error={q.error} retry={q.reload} /></>;
-  if (!b.rounds.some((r) => r.games.length)) return <>{yearPick ? <div className="bkbar">{yearPick}</div> : null}<Empty>{yr ? `No ${t0.name} games from ${yr} in the feed.` : `The ${t0.name} bracket is not out yet. It fills in here once the matchups are set.`}</Empty></>;
+  if (!b.rounds.some((r) => r.games.length)) return <>{yearPick ? <div className="bkbar">{yearPick}</div> : null}<Empty>{yr || !live0 ? `No ${t0.name} games from ${yearLabel(t0, yr || def)} in the feed.` : `The ${t0.name} bracket is not out yet. It fills in here once the matchups are set.`}</Empty></>;
   const jump = (i) => { scroller.current?.scrollTo({ left: L.cols[i].x - d.pad, behavior: 'smooth' }); setAt(i); };
   const onScroll = () => {
     if (heads.current) heads.current.style.transform = `translateX(${-scroller.current.scrollLeft}px)`;
@@ -223,8 +228,8 @@ export function BracketPage({ id, embedded }) {
             return (
               <div key={i} className="bkch" style={{ left: c.x, width: d.colW }}>
                 {i === last ? (t.rounds[last].toUpperCase()) : c.r.name.toUpperCase()}
-                {t.series?.[i] ? <span className="bo">Best of {t.series[i]}</span> : null}
-                {st === 'tbd' && (t.reseed || []).includes(i) ? <i>RESEEDED</i> : st === 'final' ? <i>FINAL</i> : st === 'live' ? <i className="lv">LIVE</i> : st === 'pre' ? <i className="up">{span(c.r)}</i> : null}
+                {t.series?.[i] ? <span className="bo">Best of {t.series[i]}{st === 'final' ? ' · Final' : ''}{st === 'live' ? <b className="lvb"> · Live</b> : ''}</span>
+                  : st === 'tbd' && (t.reseed || []).includes(i) ? <i>RESEEDED</i> : st === 'final' ? <i>FINAL</i> : st === 'live' ? <i className="lv">LIVE</i> : st === 'pre' ? <i className="up">{span(c.r)}</i> : null}
               </div>
             );
           })}
@@ -244,7 +249,14 @@ export function BracketPage({ id, embedded }) {
             // Conference labels at the top of each group in the widest round.
             const S = b.rounds.map((r) => Math.max(r.slots, r.games.length)); let sp = 0; S.forEach((n, i) => { if (n === Math.max(...S)) sp = i; });
             const per = S[sp] / t.seeded.length;
-            return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it ? <div key={grp} className="bkgrp" style={{ left: L.cols[sp].x, top: Y0 + it.c - L.boxH / 2 - d.label - 2 }}>{grp}</div> : null; });
+            // Each half is labeled by the conference most of its teams play in (when known), not just by position.
+            const nameOf = (gi) => {
+              if (!b.groups) return t.seeded[gi];
+              const n = new Map();
+              L.cols[sp].items.slice(gi * per, (gi + 1) * per).forEach((it) => [it.g?.away, it.g?.home].forEach((tm) => { const k = tm && b.groups[tm.abbr]; if (k) n.set(k, (n.get(k) || 0) + 1); }));
+              return [...n.entries()].sort((a, b2) => b2[1] - a[1])[0]?.[0] || t.seeded[gi];
+            };
+            return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it ? <div key={grp} className="bkgrp" style={{ left: L.cols[sp].x, top: Y0 + it.c - L.boxH / 2 - d.label - 2 }}>{nameOf(gi)}</div> : null; });
           })() : null}
           {L.cols.map((c, i) => c.items.map((it, k) => (
             <Match key={i + ':' + k} g={it.g} adv={it.adv} multi={roundDays(c.r).length > 1} x={c.x} y={Y0 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />

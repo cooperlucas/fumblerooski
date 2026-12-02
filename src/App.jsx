@@ -6,7 +6,7 @@ import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
-import { BracketPage, TourneyBar, GameBracketLink, liveTourneys, Trophy, bracketHref } from './Bracket.jsx';
+import { BracketPage, TourneyBar, GameBracketLink, liveTourneys, leagueTourneys, Trophy, bracketHref } from './Bracket.jsx';
 import { TOURNEYS as TOURNEYS_ALL } from './data/bracket.js';
 import { go, swap, useRoute, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine } from './ui.jsx';
 
@@ -684,7 +684,7 @@ function LeaguePage({ lg, focus, start, startDay, startTourney }) {
   const [hunting, setHunting] = useSticky('hunting', !!focus && divs.length > 1);
   const [yr, setYr] = useSticky('yr', null); // null = this season
   const [conf, setConf] = useSticky('conf', 'all');
-  const tourneys = liveTourneys(lg);
+  const tourneys = leagueTourneys(lg); // past seasons too, so BracketZone is there year-round
   const [tid0, setTid0] = useSticky('tourney', startTourney || null);
   // The bracket follows the division picked on this page (FBS is the CFP), unless a bracket was picked here.
   const setTid = (id) => { setTid0(id); const t = tourneys.find((x) => x.id === id); if (t && divs.some((d) => d.id === t.div)) setDiv(t.div); };

@@ -32,15 +32,102 @@ export const TOURNEYS = [
     match: /conference playoffs|mls cup/i, rounds: ['Wild Card', 'Round One', 'Conf. Semifinals', 'Conf. Finals', 'MLS Cup'], slots: [2, 8, 4, 2, 1],
     series: { 1: 3 }, on: [[11, 9], [12, 31]],
     roundOf: (n) => (/wild card/i.test(n) ? 0 : /round one/i.test(n) ? 1 : /semifinal/i.test(n) ? 2 : /conference.*final/i.test(n) ? 3 : /mls cup/i.test(n) ? 4 : -1) },
+  // The pro playoffs. ESPN's notes name the round only in recent seasons, so the bracket is worked out from the series
+  // themselves (each team's series in order; a team with a bye starts a round later). names: rounds from the end back.
+  { id: 'nfl', lg: 'nfl', name: 'NFL Playoffs', short: 'NFL', fetch: 'pro', on: [[1, 5], [2, 15]], seeded: ['AFC', 'NFC'],
+    names: ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'],
+    match: /wild card|divisional|(afc|nfc|conference) championship|super bowl/i, rounds: ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'], slots: [6, 4, 2, 1],
+    roundOf: (n) => (/wild card/i.test(n) ? 0 : /divisional/i.test(n) ? 1 : /super bowl/i.test(n) ? 3 : /championship/i.test(n) ? 2 : -1) },
+  { id: 'nba', lg: 'nba', name: 'NBA Playoffs', short: 'NBA', fetch: 'pro', on: [[4, 15], [6, 25]], seeded: ['East', 'West'],
+    names: ['First Round', 'Conf. Semifinals', 'Conf. Finals', 'NBA Finals'],
+    match: /1st round|first round|semifinal|conf.*final|(east|west)(ern)? (conference )?finals?|nba finals/i, rounds: ['First Round', 'Conf. Semifinals', 'Conf. Finals', 'NBA Finals'], slots: [8, 4, 2, 1],
+    roundOf: (n) => (/1st round|first round/i.test(n) ? 0 : /semifinal/i.test(n) ? 1 : /nba finals/i.test(n) ? 3 : /final/i.test(n) ? 2 : -1) },
+  { id: 'nhl', lg: 'nhl', name: 'Stanley Cup Playoffs', short: 'NHL', fetch: 'pro', on: [[4, 15], [6, 25]], seeded: ['East', 'West'],
+    names: ['Qualifying Round', 'First Round', 'Second Round', 'Conf. Finals', 'Stanley Cup Final'],
+    match: /1st round|2nd round|first round|second round|conf.*final|(east|west)(ern)? (conference )?final|stanley cup final/i, rounds: ['First Round', 'Second Round', 'Conf. Finals', 'Stanley Cup Final'], slots: [8, 4, 2, 1],
+    roundOf: (n) => (/1st round|first round/i.test(n) ? 0 : /2nd round|second round/i.test(n) ? 1 : /stanley cup/i.test(n) ? 3 : /final/i.test(n) ? 2 : -1) },
+  { id: 'mlb', lg: 'mlb', name: 'MLB Postseason', short: 'MLB', fetch: 'pro', on: [[9, 28], [11, 8]], seeded: ['American', 'National'],
+    names: ['Wild Card', 'Division Series', 'LCS', 'World Series'],
+    match: /\b(al|nl)(wc|ds|cs)\b|wild card|division series|championship series|world series/i, rounds: ['Wild Card', 'Division Series', 'LCS', 'World Series'], slots: [4, 4, 2, 1],
+    roundOf: (n) => (/wc\b|wild card/i.test(n) ? 0 : /ds\b|division series/i.test(n) ? 1 : /cs\b|championship series/i.test(n) ? 2 : /world series/i.test(n) ? 3 : -1) },
 ];
 export const tourneyById = (id) => TOURNEYS.find((t) => t.id === id) || null;
 
+// The season a date belongs to, as each tournament names it: NBA and NHL by the year the playoffs end, MLB by its
+// calendar year, football and MLS by the year the season starts.
+export function seasonOf(t, d = new Date()) {
+  const y = d.getFullYear(), m = d.getMonth() + 1;
+  if (t.lg === 'nba' || t.lg === 'nhl') return m >= 8 ? y + 1 : y;
+  if (t.lg === 'mlb') return y;
+  return m < 7 ? y - 1 : y;
+}
+// The season to open on: this one while it's on; otherwise the last one finished.
+export function defaultSeason(t, now = new Date()) {
+  if (tourneyInSeason(t, now)) return seasonOf(t, now);
+  const [m, d] = t.on[1];
+  let end = new Date(now.getFullYear(), m - 1, d);
+  if (end > now) end = new Date(now.getFullYear() - 1, m - 1, d);
+  return seasonOf(t, end);
+}
+// The series in a set of pro playoff games, each given its round: from the note when ESPN names it, otherwise from the
+// order the teams played (a series comes one round after the latest series either team had already played).
+export function proRounds(t, games) {
+  const pairs = new Map();
+  for (const g of [...games].sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
+    if (!realTeam(g.away) || !realTeam(g.home) || /round robin/i.test(g.note || '')) continue;
+    const k = [g.away.id, g.home.id].sort().join(':');
+    if (!pairs.has(k)) pairs.set(k, { teams: [g.away.id, g.home.id], games: [], start: g.date });
+    pairs.get(k).games.push(g);
+  }
+  const series = [...pairs.values()].sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  // Rounds come in waves: take the series a day at a time, and start a new round the day any of them involves a team
+  // already playing in this one. (Two teams with byes meeting still land in the right round, the one that day opened.)
+  const days = new Map();
+  // (By the day in US time: a late game is the next day in UTC.)
+  const dayOf = (iso) => { const ms = Date.parse(iso); return Number.isFinite(ms) ? new Date(ms - 6 * 3600e3).toISOString().slice(0, 10) : String(iso).slice(0, 10); };
+  for (const sr of series) { const d = dayOf(sr.start); if (!days.has(d)) days.set(d, []); days.get(d).push(sr); }
+  let wave = 0, inWave = new Set();
+  for (const [, list] of [...days.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (list.some((sr) => sr.teams.some((id) => inWave.has(id)))) { wave++; inWave = new Set(); }
+    for (const sr of list) { sr.depth = wave; sr.teams.forEach((id) => inWave.add(id)); }
+  }
+  // When ESPN's notes name the round for every series, they win (byes can fool the waves: two teams with byes can open
+  // the next round before the wild card winners do).
+  const noted = series.map((sr) => Math.max(-1, ...sr.games.map((g) => t.roundOf(String(g.note || '')))));
+  if (series.length && noted.every((r) => r >= 0)) {
+    const used = [...new Set(noted)].sort((a, b) => a - b);
+    series.forEach((sr, i) => { sr.depth = used.indexOf(noted[i]); });
+    const names0 = used.map((r) => t.rounds[r]);
+    return finish(t, series, names0);
+  }
+  const n = Math.max(0, ...series.map((x) => x.depth + 1));
+  const names = n <= t.names.length ? t.names.slice(-n) : [...Array.from({ length: n - t.names.length }, (_, i) => `Round ${i + 1}`), ...t.names];
+  return finish(t, series, names);
+}
+function finish(t, series, names) {
+  const bestOf = {};
+  names.forEach((_, i) => {
+    const wins = series.filter((x) => x.depth === i).map((x) => { const w = new Map(); x.games.forEach((g) => { const v = winnerOf(g); if (v) w.set(v.id, (w.get(v.id) || 0) + 1); }); return Math.max(0, ...w.values()); });
+    const most = Math.max(0, ...wins), games1 = series.filter((x) => x.depth === i).every((x) => x.games.length === 1);
+    if (!games1 && most > 1) bestOf[i] = most * 2 - 1;
+  });
+  const out = series.flatMap((x) => x.games.map((g) => ({ ...g, seriesNote: g.note, note: names[x.depth] })));
+  return { t: { ...t, rounds: names, slots: names.map((_, i) => series.filter((x) => x.depth === i).length), series: bestOf, match: /./, roundOf: (nm) => names.indexOf(nm), past: true, reseed: [] }, games: out };
+}
+
 /* ---------- Past seasons ---------- */
 // The first season ESPN has each tournament's games for.
-export const FIRST_YEAR = { cfp: 2014, fcs: 2008, d2: 2011, d3: 2011, mls: 2003 };
+export const FIRST_YEAR = { cfp: 2014, fcs: 2008, d2: 2011, d3: 2011, mls: 2003, nfl: 2002, nba: 2002, nhl: 2003, mlb: 2002 };
 // The four-team CFP's semifinals were bowl games, and ESPN's notes only give the bowl's name.
 const CFP_SEMIS = { 2014: ['Rose', 'Sugar'], 2015: ['Orange', 'Cotton'], 2016: ['Peach', 'Fiesta'], 2017: ['Rose', 'Sugar'], 2018: ['Orange', 'Cotton'],
   2019: ['Peach', 'Fiesta'], 2020: ['Rose', 'Sugar'], 2021: ['Orange', 'Cotton'], 2022: ['Peach', 'Fiesta'], 2023: ['Rose', 'Sugar'] };
+// The committee's seeds in the four-team years (ESPN's games don't carry them).
+const CFP_SEEDS = {
+  2014: { ALA: 1, ORE: 2, FSU: 3, OSU: 4 }, 2015: { CLEM: 1, ALA: 2, MSU: 3, OKLA: 4 }, 2016: { ALA: 1, CLEM: 2, OSU: 3, WASH: 4 },
+  2017: { CLEM: 1, OKLA: 2, UGA: 3, ALA: 4 }, 2018: { ALA: 1, CLEM: 2, ND: 3, OKLA: 4 }, 2019: { LSU: 1, OSU: 2, CLEM: 3, OKLA: 4 },
+  2020: { ALA: 1, CLEM: 2, OSU: 3, ND: 4 }, 2021: { ALA: 1, MICH: 2, UGA: 3, CIN: 4 }, 2022: { UGA: 1, MICH: 2, TCU: 3, OSU: 4 },
+  2023: { MICH: 1, WASH: 2, TEX: 3, ALA: 4 },
+};
 // A tournament as it was played in a past season. Every game is in, so the bracket comes straight from who advanced:
 // rounds that season didn't have drop out, each round is as wide as its games, and nothing is reseeded or guessed.
 export function forSeason(t, year) {
@@ -49,7 +136,7 @@ export function forSeason(t, year) {
   if (t.id === 'cfp' && year < 2024) {
     const champ = /(CFP|College Football Playoff).*National Championship/i;
     const semi = new RegExp(`\\b(${(CFP_SEMIS[year] || ['none']).join('|')}) Bowl`, 'i');
-    Object.assign(p, { rounds: ['Semifinals', 'National Championship'], slots: [2, 1],
+    Object.assign(p, { rounds: ['Semifinals', 'National Championship'], slots: [2, 1], years: { [year]: { seeds: CFP_SEEDS[year] || {} } },
       match: new RegExp(`${champ.source}|${semi.source}`, 'i'), roundOf: (n) => (champ.test(n) ? 1 : semi.test(n) ? 0 : -1) });
   }
   if (t.id === 'fcs') p.match = /^(NCAA\s+)?(FCS|Divis?ion\s+I)\s+(Football\s+)?Championship/i; // 2008's notes say "DIVISON"
@@ -255,7 +342,7 @@ export function buildBracket(t, games, extra) {
     const w = winnerOf(g);
     teams.set(tm.id, { team: tm, round: r.i, out: !!(w && w.id !== tm.id), game: g.id });
   }
-  return { t, rounds, current, champion, teams: [...teams.values()].sort((a, b) => String(a.team.name).localeCompare(String(b.team.name))) };
+  return { t, rounds, current, champion, groups: extra?.groups || null, teams: [...teams.values()].sort((a, b) => String(a.team.name).localeCompare(String(b.team.name))) };
 }
 
 // Every game id a team played in, for lighting up its path.
