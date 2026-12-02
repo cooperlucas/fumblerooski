@@ -21,6 +21,14 @@ export function regionOf(note) {
   m = n.match(/(?:^|-\s*)([A-Za-z .']+?)\s+Region(?:al)?\b/i);
   return m && !/championship/i.test(m[1]) ? tc(m[1].trim()) : '';
 }
+// The other postseason tournaments' rounds: one ladder of names, and a note's place on it.
+const POST_ROUNDS = ['Opening Round', 'First Round', 'Second Round', 'Third Round', 'Quarterfinals', 'Semifinals', 'Championship'];
+function postRound(n) {
+  return /opening round/i.test(n) ? 0 : /1st round|first round/i.test(n) ? 1 : /2nd round|second round/i.test(n) ? 2 : /3rd round|third round|super 16/i.test(n) ? 3
+    : /quarter|great 8|great eight/i.test(n) ? 4 : /semi|fab 4|final four/i.test(n) ? 5 : /champ|final/i.test(n) ? 6 : -1;
+}
+const post = (id, lg, name, short, re, extra = {}) => ({ id, lg, name, short, fetch: 'madness', on: [[3, 14], [4, 10]], titleNote: re,
+  pick: (n) => re.test(n) && !/consolation|third place|3rd place|5th place|7th place/i.test(n), match: re, rounds: POST_ROUNDS, slots: [0, 16, 8, 4, 4, 2, 1], roundOf: postRound, ...extra });
 // The NCAA tournament's round from a note, in seasons whose notes say it the modern way (used while it's being played).
 function madnessRound(n) {
   return /first four|opening round/i.test(n) ? 0 : /1st round|first round/i.test(n) ? 1 : /2nd round|second round/i.test(n) ? 2
@@ -75,7 +83,7 @@ export const TOURNEYS = [
   // this tournament's, by note. names: rounds from the end back. regions: label the tree's quarters by region.
   { id: 'mm', lg: 'ncaam', name: "NCAA Tournament", short: 'NCAA', fetch: 'madness', on: [[3, 14], [4, 10]], seedFromRank: true, seeded: ['', '', '', ''],
     names: ['First Four', 'First Round', 'Second Round', 'Sweet 16', 'Elite Eight', 'Final Four', 'Championship'],
-    pick: (n) => !MADNESS_OTHER.test(n), match: /^men'?s basketball championship/i, rounds: ['First Four', 'First Round', 'Second Round', 'Sweet 16', 'Elite Eight', 'Final Four', 'Championship'], slots: [4, 32, 16, 8, 4, 2, 1],
+    pick: (n) => !MADNESS_OTHER.test(n), match: /^(ncaa )?men'?s basketball championship/i, rounds: ['First Four', 'First Round', 'Second Round', 'Sweet 16', 'Elite Eight', 'Final Four', 'Championship'], slots: [4, 32, 16, 8, 4, 2, 1],
     roundOf: madnessRound },
   { id: 'wmm', lg: 'ncaaw', name: "Women's NCAA Tournament", short: 'NCAA', fetch: 'madness', on: [[3, 14], [4, 10]], seedFromRank: true, seeded: ['', '', '', ''],
     names: ['First Four', 'First Round', 'Second Round', 'Sweet 16', 'Elite Eight', 'Final Four', 'Championship'],
@@ -90,6 +98,12 @@ export const TOURNEYS = [
     names: ['First Round', 'Second Round', 'Quarterfinals', 'Semifinals', 'Championship'],
     pick: (n) => /^WBIT/i.test(n), match: /^WBIT/i, rounds: ['First Round', 'Second Round', 'Quarterfinals', 'Semifinals', 'Championship'], slots: [16, 8, 4, 2, 1],
     roundOf: (n) => (/1st round|first round/i.test(n) ? 0 : /2nd round|second round/i.test(n) ? 1 : /quarter/i.test(n) ? 2 : /semi/i.test(n) ? 3 : /champ|final/i.test(n) ? 4 : -1) },
+  // The rest of March: the College Basketball Crown, CBI and CIT; the WNIT and WBI.
+  post('crown', 'ncaam', 'College Basketball Crown', 'Crown', /crown/i),
+  post('cbi', 'ncaam', 'CBI', 'CBI', /\bCBI\b|college basketball invitational/i),
+  post('cit', 'ncaam', 'CIT', 'CIT', /\bCIT\b|collegeinsider/i),
+  post('wnit', 'ncaaw', 'WNIT', 'WNIT', /\bWNIT\b|women'?s nit/i),
+  post('wbi', 'ncaaw', 'WBI', 'WBI', /\bWBI\b/i),
 ];
 export const tourneyById = (id) => TOURNEYS.find((t) => t.id === id) || null;
 
@@ -103,6 +117,7 @@ export function seasonOf(t, d = new Date()) {
 }
 // The season to open on: this one while it's on; otherwise the last one finished.
 export function defaultSeason(t, now = new Date()) {
+  if (LAST_YEAR[t.id]) return LAST_YEAR[t.id];
   if (tourneyInSeason(t, now)) return seasonOf(t, now);
   const [m, d] = t.on[1];
   let end = new Date(now.getFullYear(), m - 1, d);
@@ -112,32 +127,65 @@ export function defaultSeason(t, now = new Date()) {
 // A single-elimination tournament's rounds, from the results. Finished: each game is one round further from the title
 // than the next game its winner played (exact, whatever the notes say). Still going: the round from the note.
 export function knockoutRounds(t, games, past) {
-  const list = [...games].filter((g) => realTeam(g.away) && realTeam(g.home) && (!past || g.state === 'final')).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const real = [...games].filter((g) => realTeam(g.away) && realTeam(g.home) && (!past || g.state === 'final'));
+  // Two teams meeting more than once is a series (the old CBI's best-of-3 final): one unit for the tree.
+  const pairs = new Map();
+  for (const g of real) { const k = [g.away.id, g.home.id].sort().join(':'); if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push(g); }
+  const list = [...pairs.values()].map((gs) => (gs.length > 1 ? asSeries(gs, gs.length <= 3 ? 3 : 5) : gs[0])).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const byTeam = new Map();
   for (const g of list) for (const tm of [g.away, g.home]) { if (!byTeam.has(tm.id)) byTeam.set(tm.id, []); byTeam.get(tm.id).push(g); }
   const nextOf = (g) => { const w = winnerOf(g); if (!w) return null; const l = byTeam.get(w.id) || []; return l[l.indexOf(g) + 1] || null; };
   const done = list.length && (past || list.every((g) => g.state === 'final'));
   const finalG = done ? [...list].reverse().find((g) => !nextOf(g) && (!t.titleNote || t.titleNote.test(String(g.note || '')))) : null;
-  let names, roundIx;
+  let names, roundIx, liveSlots = null;
   if (past && !finalG) return { t: { ...t, past: true, reseed: [], series: {} }, games: [] };
   if (finalG) {
     // Walk back from the title game: only games that lead to it count (another tournament's games never do).
     const dist = new Map([[finalG.id, 0]]);
     for (let pass = 0; pass < 10; pass++) for (const g of list) { if (dist.has(g.id)) continue; const n = nextOf(g); if (n && dist.has(n.id)) dist.set(g.id, dist.get(n.id) + 1); }
     const n = Math.max(...dist.values()) + 1;
-    names = n <= t.names.length ? t.names.slice(-n) : [...Array.from({ length: n - t.names.length }, (_, i) => `Round ${i + 1}`), ...t.names];
     roundIx = (g) => (dist.has(g.id) ? n - 1 - dist.get(g.id) : -1);
-    const first = list.filter((g) => roundIx(g) === 0);
-    if (names[0] === 'First Four' && first.length === 1) names = ['Opening Round', ...names.slice(1)];
+    const counts = Array.from({ length: n }, (_, i) => list.filter((g) => roundIx(g) === i).length);
+    if (t.names) {
+      names = n <= t.names.length ? t.names.slice(-n) : [...Array.from({ length: n - t.names.length }, (_, i) => `Round ${i + 1}`), ...t.names];
+      if (names[0] === 'First Four' && counts[0] === 1) names = ['Opening Round', ...names.slice(1)];
+    } else {
+      // Quarterfinals on, named from the end; the rounds before, from the start (an opening round when the first is short).
+      const tail = ['Quarterfinals', 'Semifinals', 'Championship'].slice(-Math.min(n, 3));
+      const open = n > 3 && counts[0] * 2 <= counts[1];
+      const head = Array.from({ length: Math.max(0, n - 3) }, (_, i) => (open ? ['Opening Round', 'First Round', 'Second Round', 'Third Round', 'Fourth Round'] : ['First Round', 'Second Round', 'Third Round', 'Fourth Round', 'Fifth Round'])[i]);
+      names = [...head, ...tail];
+    }
     // When every round's notes agree on its name (in order), use those: a 16-team NIT goes First Round to Quarterfinals.
     const said = names.map((_, i) => { const k = new Set(list.filter((g) => roundIx(g) === i).map((g) => t.roundOf(String(g.note || '')))); return k.size === 1 ? [...k][0] : -1; });
     if (said.every((k, i) => k >= 0 && (!i || k > said[i - 1]))) names = said.map((k) => t.rounds[k]);
-  } else {
+    // The last three by size, whatever the notes call them (the Crown's notes call its quarterfinals the 2nd round).
+    if (!t.names) [[1, 'Championship'], [2, 'Semifinals'], [4, 'Quarterfinals']].forEach(([c, nm], j) => { const i = n - 1 - j; if (i >= 0 && counts[i] === c && !names.slice(0, i).includes(nm)) names[i] = nm; });
+  } else if (t.names) {
     names = t.rounds;
     roundIx = (g) => t.roundOf(String(g.note || ''));
+  } else {
+    // Still going: the rounds played or set so far, then the rest by halving down to the title game.
+    const k0 = (g) => t.roundOf(String(g.note || ''));
+    const have = [...new Set(list.map(k0).filter((k) => k >= 0))].sort((a, b) => a - b);
+    names = have.map((k) => t.rounds[k]);
+    liveSlots = [];
+    have.forEach((k, i) => { const n = list.filter((g) => k0(g) === k).length; liveSlots.push(i ? Math.max(n, Math.ceil(liveSlots[i - 1] / 2)) : n); });
+    let c = liveSlots[liveSlots.length - 1] || 0, k = have[have.length - 1] ?? 0;
+    while (c > 1 && names[names.length - 1] !== 'Championship') {
+      c = Math.ceil(c / 2); k++;
+      const nm = c === 1 ? 'Championship' : c === 2 ? 'Semifinals' : c === 4 ? 'Quarterfinals' : t.rounds[Math.min(k, 3)];
+      names.push(nm); liveSlots.push(c);
+    }
+    roundIx = (g) => (k0(g) >= 0 ? names.indexOf(t.rounds[k0(g)]) : -1);
   }
-  const out = list.filter((g) => roundIx(g) >= 0).map((g) => ({ ...g, seriesNote: g.note, note: names[roundIx(g)] }));
-  return { t: { ...t, rounds: names, slots: finalG ? names.map((nm) => out.filter((g) => g.note === nm).length) : t.slots, match: /./, roundOf: (nm) => names.indexOf(nm), past: !!finalG, reseed: [], series: {} }, games: out };
+  const series = {};
+  const out = list.filter((g) => roundIx(g) >= 0).flatMap((u) => {
+    if (u.series) series[roundIx(u)] = u.series.bestOf;
+    return (u.series ? u.series.games : [u]).map((g) => ({ ...g, seriesNote: g.note, note: names[roundIx(u)] }));
+  });
+  const slots = finalG ? names.map((_, i) => list.filter((g) => roundIx(g) === i).length) : liveSlots || t.slots;
+  return { t: { ...t, rounds: names, slots, match: /./, roundOf: (nm) => names.indexOf(nm), past: !!finalG, reseed: [], series }, games: out };
 }
 // The series in a set of pro playoff games, each given its round: from the note when ESPN names it, otherwise from the
 // order the teams played (a series comes one round after the latest series either team had already played).
@@ -187,7 +235,9 @@ function finish(t, series, names) {
 
 /* ---------- Past seasons ---------- */
 // The first season ESPN has each tournament's games for.
-export const FIRST_YEAR = { cfp: 2014, fcs: 2008, d2: 2011, d3: 2011, mls: 2003, nfl: 2002, nba: 2002, nhl: 2003, mlb: 2002, mm: 2002, wmm: 2002, nit: 2004, wbit: 2024 };
+export const FIRST_YEAR = { cfp: 2014, fcs: 2008, d2: 2011, d3: 2011, mls: 2003, nfl: 2002, nba: 2002, nhl: 2003, mlb: 2002, mm: 2002, wmm: 2002, nit: 2004, wbit: 2024, crown: 2025, cbi: 2008, cit: 2009, wnit: 2003, wbi: 2010 };
+// Tournaments that have stopped: their last season.
+export const LAST_YEAR = { cit: 2019, wbi: 2023 };
 // The four-team CFP's semifinals were bowl games, and ESPN's notes only give the bowl's name.
 const CFP_SEMIS = { 2014: ['Rose', 'Sugar'], 2015: ['Orange', 'Cotton'], 2016: ['Peach', 'Fiesta'], 2017: ['Rose', 'Sugar'], 2018: ['Orange', 'Cotton'],
   2019: ['Peach', 'Fiesta'], 2020: ['Rose', 'Sugar'], 2021: ['Orange', 'Cotton'], 2022: ['Peach', 'Fiesta'], 2023: ['Rose', 'Sugar'] };
@@ -253,6 +303,7 @@ export function tourneyFor(g) {
 }
 // In its window this time of year? (For the lists of tournaments to offer.)
 export function tourneyInSeason(t, now = new Date()) {
+  if (LAST_YEAR[t.id]) return false;
   const md = (m, d) => m * 100 + d, x = md(now.getMonth() + 1, now.getDate());
   const a = md(...t.on[0]), b = md(...t.on[1]);
   return a <= b ? x >= a && x <= b : x >= a || x <= b;

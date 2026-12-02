@@ -173,7 +173,7 @@ export function BracketPage({ id, embedded, picker }) {
   useEffect(() => { setFfOn(false); }, [yr]);
   const off = b && !ffOn && b.rounds.length > 2 && /^(first four|opening round)$/i.test(b.rounds[0].name) ? 1 : 0;
   const bv = useMemo(() => (b && off ? { ...b, rounds: b.rounds.slice(off).map((r, i) => ({ ...r, i })) } : b), [b, off]);
-  const L = useMemo(() => (bv ? layoutTree(bv, d) : null), [bv, wide]);
+  const L = useMemo(() => (bv && bv.rounds.length ? layoutTree(bv, d) : null), [bv, wide]);
   const scroller = useRef(null);
   const heads = useRef(null);
   const Y0 = 8; // space above the first box (its time label sits in the layout's own top margin)
