@@ -122,6 +122,9 @@ export function layoutTree(b, d) {
       const g = b.rounds[i].games[k] || null;
       const fc = g ? ['away', 'home'].map((sd) => where.get(g.from[sd])).filter(Boolean).map((x) => x.c) : [];
       const pc = [prev[2 * k], prev[2 * k + 1]].filter(Boolean).map((x) => x.c);
+      // One feeder (the other team had a bye): sit level with it, the feeder's winner in its own row.
+      const sd1 = g && fc.length === 1 ? ['away', 'home'].find((sd) => where.get(g.from[sd])) : null;
+      if (sd1) { const f = where.get(g.from[sd1]); place(i, g, f.c + (sd1 === 'away' ? d.rh / 2 : -d.rh / 2)); f.level = true; continue; }
       const c = fc.length === 2 ? (fc[0] + fc[1]) / 2 : pc.length ? pc.reduce((a, x) => a + x, 0) / pc.length : fc[0] ?? top + d.label + k * d.pitch + boxH / 2;
       place(i, g, c);
       // A slot whose game isn't set yet still takes the winners already through: whoever won the two games feeding it.
