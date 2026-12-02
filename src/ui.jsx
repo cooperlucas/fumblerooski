@@ -191,6 +191,21 @@ function NameLine({ name, record }) {
   });
   return <span ref={ref} className={'nmt' + (wrap ? ' wrap' : ' one')} style={fs ? { fontSize: fs } : undefined}>{name} <small>{record}</small></span>;
 }
+// One line of text that steps its type down to fit instead of wrapping (wraps only below the floor).
+export function FitLine({ children, className = '', min = 11, style }) {
+  const ref = useRef(null);
+  const [fs, setFs] = useState(null);
+  const [wrap, setWrap] = useState(false);
+  const text = typeof children === 'string' ? children : JSON.stringify(children?.toString?.() ?? '');
+  useLayoutEffect(() => { setFs(null); setWrap(false); }, [text]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || wrap || el.scrollWidth <= el.clientWidth + 0.5) return;
+    const cur = fs ?? parseFloat(getComputedStyle(el).fontSize);
+    if (cur > min + 0.25) setFs(cur - 0.5); else setWrap(true);
+  });
+  return <p ref={ref} className={className} style={{ ...style, ...(wrap ? {} : { whiteSpace: 'nowrap', overflow: 'hidden' }), ...(fs ? { fontSize: fs } : {}) }}>{children}</p>;
+}
 export function GameRow({ g, showLg = true }) {
   const fin = g.state === 'final', pre = g.state === 'pre' || g.state === 'off';
   const h = parseInt(g.home.score, 10), a = parseInt(g.away.score, 10);

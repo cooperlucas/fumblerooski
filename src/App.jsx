@@ -8,7 +8,7 @@ import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
 import { BracketPage, TourneyBar, GameBracketLink, liveTourneys, Trophy, bracketHref } from './Bracket.jsx';
 import { TOURNEYS as TOURNEYS_ALL } from './data/bracket.js';
-import { go, swap, useRoute, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot } from './ui.jsx';
+import { go, swap, useRoute, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine } from './ui.jsx';
 
 /* ---------- router ---------- */
 const ROOTS = new Set(['', 'scores', 'leagues', 'stats']);
@@ -1629,8 +1629,8 @@ function LeadChart({ chart, game, L }) {
         {at ? (
           <p className="leadnote scrubbing"><b>{[at.per, at.clock].filter(Boolean).join(' · ')}</b><span style={{ color: cc.away.main }}>{game.away.abbr} {at.p.a}</span><span style={{ color: cc.home.main }}>{game.home.abbr} {at.p.h}</span></p>
         ) : chart.coarse ? <p className="leadnote">Score by {L.sport === 'football' || L.sport === 'basketball' && L.periods === 4 ? 'quarter' : 'period'} only: this feed sends no scoring plays</p>
-        : <p className="leadnote">{share > 0 ? `${lead[0].abbr} ${game.state === 'final' ? 'led' : 'has led'} for ${share}% of the game${game.state === 'final' && end.m ? ` · Up by as many as ${end.m > 0 ? bigA : bigH}` : ''} · `
-          : game.state === 'final' && end.m ? `${lead[0].abbr} led for 0% of the game · Trailed by as many as ${end.m > 0 ? bigH : bigA} · ` : ''}{changes} lead {changes === 1 ? 'change' : 'changes'}</p>}
+        : <FitLine className="leadnote">{(share > 0 ? `${lead[0].abbr} ${game.state === 'final' ? 'led' : 'has led'} ${share}%${game.state === 'final' && end.m ? ` · Max lead +${end.m > 0 ? bigA : bigH}` : ''} · `
+          : game.state === 'final' && end.m ? `${lead[0].abbr} led 0% · Trailed by up to ${end.m > 0 ? bigH : bigA} · ` : '') + `${changes} lead ${changes === 1 ? 'change' : 'changes'}`}</FitLine>}
         <div role="img" aria-label={`Lead over time. Biggest leads: ${game.away.abbr} ${bigA}, ${game.home.abbr} ${bigH}. ${changes} lead changes.`}>
           <svg ref={svgRef} className="flow scrub" viewBox={`0 0 ${W} ${H}`} aria-hidden="true"
             onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); setScrub(tAt(e)); }}
