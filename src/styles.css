@@ -974,3 +974,12 @@ button.pick.date { cursor: pointer; }
 .filters .pick:only-child { flex: 0 1 210px; max-width: 100%; } /* one game filter: the same width on Scores and on a league's schedule */
 .srow .gb, .shead .gbh { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
 .srow .gb { font-weight: 700; color: var(--soft); }
+.shead .c2h { width: 52px; text-align: right; }
+.srow .sk, .shead .skh { width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.srow .sk { font-weight: 700; color: var(--soft); }
+/* Four numbers (college: REC, GB, CONF, STRK): tighter columns so the name keeps room. */
+.cols4 .srow .v, .cols4 .shead .vh { width: 46px; }
+.cols4 .srow .gb, .cols4 .shead .gbh { width: 34px; }
+.cols4 .srow .v2, .cols4 .shead .c2h { width: 44px; }
+.cols4 .srow .sk, .cols4 .shead .skh { width: 38px; }
+.srow .nm { min-width: 0; }

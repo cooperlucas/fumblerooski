@@ -630,12 +630,19 @@ function overallOf(entry) {
   const t = stat(entry, 'ties', 'otLosses', 'draws');
   return [w || '0', l || '0', ...(t && t !== '0' ? [t] : [])].join('-');
 }
-// Games back, for the pro leagues that rank that way (MLB, NBA, WNBA). The leader shows "-".
-const hasGB = (L) => !L.college && (L.sport === 'baseball' || L.sport === 'basketball');
-function gbOf(entry, L) {
-  if (!hasGB(L)) return '';
+// Games back and streak for every league whose feed has them (a table with no games-back data drops the column).
+function gbOf(entry) {
   const v = String(stat(entry, 'gamesBehind') ?? '').trim();
-  return v === '' || v === '0' || v === '0.0' ? '-' : v;
+  return v === '0' || v === '0.0' ? '-' : v;
+}
+const streakOf = (entry) => String(stat(entry, 'streak') ?? '').trim();
+// Which extra columns a table shows: GB when anyone is games back; STRK only where there's no GB and the second column isn't the streak.
+function extraCols(group) {
+  const rows = group.rows;
+  group.gb = rows.some((r) => r.gb && r.gb !== '-');
+  if (group.gb) rows.forEach((r) => { if (!r.gb) r.gb = '-'; });
+  group.strk = !group.gb && group.col2Label !== 'STREAK' && rows.some((r) => r.streak && r.streak !== '0'); // three numbers at most: GB wins
+  return group;
 }
 function col2Of(entry, L) {
   if (L.sport === 'hockey' || L.sport === 'soccer') return ['PTS', stat(entry, 'points')];
@@ -685,11 +692,11 @@ function standingGroups(data, lg) {
       const confName = shortGroup(full);
       const subs = (node.children || []).filter((c) => c.standings?.entries?.length).map((c) => ({
         name: shortGroup(String(c.name || c.abbreviation || '')).replace(new RegExp('^' + confName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[-–]\\s*', 'i'), '').replace(/^.*\s[-–]\s/, ''),
-        rows: all(c).map((e) => { const [, v] = col2Of(e, L); return { team: normTeam(e.team, lg), overall: overallOf(e), col2: v, gb: gbOf(e, L), seed: seedOf(e) }; })
+        rows: all(c).map((e) => { const [, v] = col2Of(e, L); return { team: normTeam(e.team, lg), overall: overallOf(e), col2: v, gb: gbOf(e), streak: streakOf(e), seed: seedOf(e) }; })
           .sort(bySeed),
       }));
       const rows = subs.flatMap((x) => x.rows);
-      if (rows.length) groups.push({ name: confName, full, col2Label: 'CONF', rows, subs });
+      if (rows.length) groups.push(extraCols({ name: confName, full, col2Label: 'CONF', rows, subs }));
       return;
     }
     const entries = node.standings?.entries;
@@ -697,12 +704,12 @@ function standingGroups(data, lg) {
       let label = 'REC';
       const rows = entries.map((e) => {
         const [lab, v] = col2Of(e, L); label = lab;
-        return { team: normTeam(e.team, lg), overall: overallOf(e), col2: v, gb: gbOf(e, L), seed: seedOf(e) };
+        return { team: normTeam(e.team, lg), overall: overallOf(e), col2: v, gb: gbOf(e), streak: streakOf(e), seed: seedOf(e) };
       });
       // College always; pros when every team has a seed (the NBA feed sometimes lists a division worst to first).
       if (L.college || rows.every((r) => Number.isFinite(r.seed))) rows.sort(bySeed);
       const full = node.name || node.abbreviation || L.name;
-      groups.push({ name: shortGroup(full), full, col2Label: label, gb: hasGB(L), rows });
+      groups.push(extraCols({ name: shortGroup(full), full, col2Label: label, rows }));
     }
     (node.children || []).forEach((c) => walk(c, depth + 1));
   };
