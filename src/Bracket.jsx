@@ -146,7 +146,7 @@ export function layoutTree(b, d) {
   return { cols, lines, width: cols[cols.length - 1].x + d.colW + d.pad, height, boxH };
 }
 
-export function BracketPage({ id, embedded }) {
+export function BracketPage({ id, embedded, picker }) {
   const t0 = tourneyById(id);
   // Past seasons: back as far as ESPN has the games.
   const [yr, setYr] = useSticky(`bk:${id}:yr`, null);
@@ -184,9 +184,11 @@ export function BracketPage({ id, embedded }) {
       <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4 L6 8 L10 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </label>
   ) : null;
-  if (q.loading && !b) return <>{yearPick ? <div className="bkbar">{yearPick}</div> : null}<Loading rows={6} /></>;
-  if (q.error && !b) return <>{yearPick ? <div className="bkbar">{yearPick}</div> : null}<Problem error={q.error} retry={q.reload} /></>;
-  if (!b.rounds.some((r) => r.games.length)) return <>{yearPick ? <div className="bkbar">{yearPick}</div> : null}<Empty>{yr || !live0 ? `No ${t0.name} games from ${yearLabel(t0, yr || def)} in the feed.` : `The ${t0.name} bracket is not out yet. It fills in here once the matchups are set.`}</Empty></>;
+  // Top row: the season on the left, the tournament picker (when the page has one) on the right.
+  const top = yearPick || picker ? <div className="bkbar bktop">{yearPick || <span />}{picker ? <div className="filters" style={{ margin: 0, flex: '1 1 auto', minWidth: 0 }}>{picker}</div> : null}</div> : null;
+  if (q.loading && !b) return <>{top}<Loading rows={6} /></>;
+  if (q.error && !b) return <>{top}<Problem error={q.error} retry={q.reload} /></>;
+  if (!b.rounds.some((r) => r.games.length)) return <>{top}<Empty>{yr || !live0 ? `No ${t0.name} games from ${yearLabel(t0, yr || def)} in the feed.` : `The ${t0.name} bracket is not out yet. It fills in here once the matchups are set.`}</Empty></>;
   const jump = (i) => { scroller.current?.scrollTo({ left: L.cols[i].x - d.pad, behavior: 'smooth' }); setAt(i); };
   const onScroll = () => {
     if (heads.current) heads.current.style.transform = `translateX(${-scroller.current.scrollLeft}px)`;
@@ -197,8 +199,18 @@ export function BracketPage({ id, embedded }) {
   const roundState = (r) => (r.games.some((g) => g.state === 'live') ? 'live' : r.games.length && r.games.every((g) => g.state === 'final') ? 'final' : r.games.length ? 'pre' : 'tbd');
   return (
     <div className="bk">
+      {top}
+      <div className="bkrail" role="tablist" aria-label="Rounds">
+        {b.rounds.map((r, i) => {
+          const st = roundState(r);
+          return (
+            <button key={i} role="tab" aria-selected={i === at} className={'rr' + (i === at ? ' on' : '') + (st === 'live' ? ' live' : '')} onClick={() => jump(i)}>
+              <b>{railName(r.name, i === last)}</b><span>{r.games[0] ? dayOf(r.games[0].date) : ' '}</span>
+            </button>
+          );
+        })}
+      </div>
       <div className="bkbar">
-        {yearPick}
         <span className="bkcount">{b.champion ? <><Trophy size={13} /> {b.champion.name}</> : `${b.teams.length} teams · ${alive.length} left`}</span>
         <label className="bkfollow">
           <span style={{ position: 'absolute', left: -9999 }}>Follow a team</span>
@@ -209,16 +221,6 @@ export function BracketPage({ id, embedded }) {
           </select>
           <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4 L6 8 L10 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </label>
-      </div>
-      <div className="bkrail" role="tablist" aria-label="Rounds">
-        {b.rounds.map((r, i) => {
-          const st = roundState(r);
-          return (
-            <button key={i} role="tab" aria-selected={i === at} className={'rr' + (i === at ? ' on' : '') + (st === 'live' ? ' live' : '')} onClick={() => jump(i)}>
-              <b>{railName(r.name, i === last)}</b><span>{r.games[0] ? dayOf(r.games[0].date) : ' '}</span>
-            </button>
-          );
-        })}
       </div>
       {/* Round headers stay on screen while you scroll down; they slide sideways with the bracket. */}
       <div className="bkheads">

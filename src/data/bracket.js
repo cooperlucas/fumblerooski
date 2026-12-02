@@ -10,7 +10,8 @@
 // on: [month, day] to [month, day] (months 1-12) when the tournament shows up in lists; it can wrap past New Year.
 const FB_WEEKS = [[2, 12], [2, 13], [2, 14], [2, 15], [2, 16], [2, 17], [3, 1]];
 export const TOURNEYS = [
-  { id: 'cfp', lg: 'cfb', div: 'fbs', group: '80', name: 'College Football Playoff', short: 'CFP',
+  // seedFromRank: in these games ESPN's ranking number is the team's seed.
+  { id: 'cfp', lg: 'cfb', div: 'fbs', group: '80', name: 'College Football Playoff', short: 'CFP', seedFromRank: true,
     match: /^College Football Playoff/i, rounds: ['First Round', 'Quarterfinals', 'Semifinals', 'National Championship'], slots: [4, 4, 2, 1],
     weeks: [[3, 1]], on: [[12, 1], [1, 31]] },
   { id: 'fcs', lg: 'cfb', div: 'fcs', group: '81', name: 'FCS Playoffs', short: 'FCS',
@@ -288,6 +289,7 @@ export function buildBracket(t, games, extra) {
     for (const grp of t.seeded) for (const sd of tops) { const hit = Object.entries(extra.seeds).find(([, v]) => v.group === grp && v.seed === sd); if (hit) order.push(hit[0]); }
     key = { order, seeds: Object.fromEntries(Object.entries(extra.seeds).map(([a, v]) => [a, v.seed])) };
   }
+  if (t.seedFromRank) for (const r of rounds) for (const g of r.games) for (const tm of [g.away, g.home]) if (realTeam(tm) && !tm.seed && Number(tm.rank) > 0 && Number(tm.rank) < 99) tm.seed = Number(tm.rank);
   if (extra?.plainSeeds) for (const r of rounds) for (const g of r.games) for (const tm of [g.away, g.home]) if (realTeam(tm) && !tm.seed && extra.plainSeeds[tm.abbr]) tm.seed = extra.plainSeeds[tm.abbr];
   if (key?.seeds) for (const r of rounds) for (const g of r.games) for (const tm of [g.away, g.home]) if (!tm.seed && key.seeds[tm.abbr]) tm.seed = key.seeds[tm.abbr];
   // One rule for every matchup: the better seed on top (a seeded team over an unseeded one). No seeds: home stays on the bottom.

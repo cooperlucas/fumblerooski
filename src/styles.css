@@ -988,3 +988,6 @@ button.pick.date { cursor: pointer; }
 .bkbar:has(.bkyear) .bkfollow:not(.bkyear) select { max-width: 150px; }
 .bkyear select { max-width: 116px; }
 .bkch .bo .lvb { color: var(--pink); font-weight: 800; }
+.bkyrbar { margin: 4px 0 6px; justify-content: flex-start; }
+.bktop { margin-top: 12px; }
+.bktop .bkyear select { padding-top: 9px; padding-bottom: 9px; font-size: 13px; }

@@ -730,12 +730,9 @@ function LeaguePage({ lg, focus, start, startDay, startTourney }) {
       </div>
       {tab === 'bracket' && tourneys.length ? (
         <>
-          {tourneys.length > 1 ? (
-            <div className="filters">
-              <Picker label="Division" value={tid} onChange={setTid}>{tourneys.map((t) => <option key={t.id} value={t.id}>{t.id === 'cfp' ? 'CFP' : (divs.find((d) => d.id === t.div)?.label || t.short) + ' · ' + t.name.replace(/^D-I+\s+|^FCS\s+/, '')}</option>)}</Picker>
-            </div>
-          ) : null}
-          <BracketPage key={tid} id={tid} embedded />
+          <BracketPage key={tid} id={tid} embedded picker={tourneys.length > 1 ? (
+            <Picker label="Division" value={tid} onChange={setTid}>{tourneys.map((t) => <option key={t.id} value={t.id}>{t.id === 'cfp' ? 'CFP' : (divs.find((d) => d.id === t.div)?.label || t.short) + ' · ' + t.name.replace(/^D-I+\s+|^FCS\s+/, '')}</option>)}</Picker>
+          ) : null} />
         </>
       ) : tab === 'rankings' ? <Rankings lg={lg} focus={focus} /> : tab === 'scores' ? <LeagueScores lg={lg} startDay={startDay} /> : (
         (st.loading && !st.data) || hunting ? <>{divPicker}<Loading rows={6} /></> : st.error && !st.data ? <>{divPicker}<Problem error={st.error} retry={st.reload} /></> :
