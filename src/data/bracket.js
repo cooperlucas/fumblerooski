@@ -25,7 +25,9 @@ export const TOURNEYS = [
   { id: 'd3', lg: 'cfb', div: 'd3', group: '58', name: 'D-III Playoffs', short: 'D-III',
     match: /^(NCAA\s+)?Division\s+III\s+(Football\s+)?Championship/i, rounds: ['First Round', 'Second Round', 'Third Round', 'Quarterfinals', 'Semifinals', 'Stagg Bowl'], slots: [8, 16, 8, 4, 2, 1],
     weeks: FB_WEEKS, on: [[11, 15], [12, 31]],
-    years: { 2026: { order: ['UWW', 'MHB', 'DPU', 'STJM', 'WCIL', 'CNU', 'LINF', 'WTBG', 'NYCL', 'MMA', 'SPR', 'ENDC', 'BW', 'UTIC', 'UWP', 'HSU'] } } },
+    years: { 2026: { order: ['UWW', 'MHB', 'DPU', 'STJM', 'WCIL', 'CNU', 'LINF', 'WTBG', 'NYCL', 'MMA', 'SPR', 'ENDC', 'BW', 'UTIC', 'UWP', 'HSU'] } },
+    // ESPN files some of Alfred University's playoff games under Alfred State (which has never made the D-III playoffs).
+    fix: { 3162: { id: '365', name: 'Alfred', full: 'Alfred Saxons', abbr: 'ALF', color: '#582C83', color2: '#FFC72C' } } },
   // MLS Cup Playoffs: a wild card per conference, a best-of-3 Round One, then single games. Seeds come from the conference
   // standings and the bracket is the standard seeded one, so nothing is entered by hand.
   { id: 'mls', lg: 'mls', name: 'MLS Cup Playoffs', short: 'MLS', fetch: 'days', seeded: ['Eastern', 'Western'],
@@ -226,8 +228,10 @@ export const winnerOf = (g) => {
 export function buildBracket(t, games, extra) {
   let rounds = t.rounds.map((name, i) => ({ name, i, slots: t.slots?.[i] || 0, games: [] }));
   const seen = new Set();
-  for (const g of games) {
-    if (!g?.id || seen.has(g.id)) continue;
+  for (const g0 of games) {
+    if (!g0?.id || seen.has(g0.id)) continue;
+    const fixT = (tm) => (tm && t.fix?.[tm.id] ? { ...tm, ...t.fix[tm.id] } : tm);
+    const g = t.fix ? { ...g0, away: fixT(g0.away), home: fixT(g0.home) } : g0;
     const r = roundOf(t, g.note);
     if (r < 0 || !rounds[r]) continue;
     seen.add(g.id);

@@ -197,16 +197,6 @@ export function BracketPage({ id, embedded }) {
   const roundState = (r) => (r.games.some((g) => g.state === 'live') ? 'live' : r.games.length && r.games.every((g) => g.state === 'final') ? 'final' : r.games.length ? 'pre' : 'tbd');
   return (
     <div className="bk">
-      <div className="bkrail" role="tablist" aria-label="Rounds">
-        {b.rounds.map((r, i) => {
-          const st = roundState(r);
-          return (
-            <button key={i} role="tab" aria-selected={i === at} className={'rr' + (i === at ? ' on' : '') + (st === 'live' ? ' live' : '')} onClick={() => jump(i)}>
-              <b>{railName(r.name, i === last)}</b><span>{r.games[0] ? dayOf(r.games[0].date) : ' '}</span>
-            </button>
-          );
-        })}
-      </div>
       <div className="bkbar">
         {yearPick}
         <span className="bkcount">{b.champion ? <><Trophy size={13} /> {b.champion.name}</> : `${b.teams.length} teams · ${alive.length} left`}</span>
@@ -219,6 +209,16 @@ export function BracketPage({ id, embedded }) {
           </select>
           <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4 L6 8 L10 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </label>
+      </div>
+      <div className="bkrail" role="tablist" aria-label="Rounds">
+        {b.rounds.map((r, i) => {
+          const st = roundState(r);
+          return (
+            <button key={i} role="tab" aria-selected={i === at} className={'rr' + (i === at ? ' on' : '') + (st === 'live' ? ' live' : '')} onClick={() => jump(i)}>
+              <b>{railName(r.name, i === last)}</b><span>{r.games[0] ? dayOf(r.games[0].date) : ' '}</span>
+            </button>
+          );
+        })}
       </div>
       {/* Round headers stay on screen while you scroll down; they slide sideways with the bracket. */}
       <div className="bkheads">
