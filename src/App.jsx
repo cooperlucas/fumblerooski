@@ -1629,8 +1629,8 @@ function LeadChart({ chart, game, L }) {
         {at ? (
           <p className="leadnote scrubbing"><b>{[at.per, at.clock].filter(Boolean).join(' · ')}</b><span style={{ color: cc.away.main }}>{game.away.abbr} {at.p.a}</span><span style={{ color: cc.home.main }}>{game.home.abbr} {at.p.h}</span></p>
         ) : chart.coarse ? <p className="leadnote">Score by {L.sport === 'football' || L.sport === 'basketball' && L.periods === 4 ? 'quarter' : 'period'} only: this feed sends no scoring plays</p>
-        : <FitLine className="leadnote">{(share > 0 ? `${lead[0].abbr} ${game.state === 'final' ? 'led' : 'has led'} ${share}% of game${game.state === 'final' && end.m ? ` · Largest lead +${end.m > 0 ? bigA : bigH}` : ''} · `
-          : game.state === 'final' && end.m ? `${lead[0].abbr} led 0% of game · Trailed by up to ${end.m > 0 ? bigH : bigA} · ` : '') + `${changes} lead ${changes === 1 ? 'change' : 'changes'}`}</FitLine>}
+        : <FitLine className="leadnote">{(share > 0 ? `${lead[0].abbr} ${game.state === 'final' ? 'led' : 'has led'} ${share}% of game · `
+          : game.state === 'final' && end.m ? `${lead[0].abbr} led 0% of game · ` : '') + `${changes} lead ${changes === 1 ? 'change' : 'changes'}`}</FitLine>}
         <div role="img" aria-label={`Lead over time. Biggest leads: ${game.away.abbr} ${bigA}, ${game.home.abbr} ${bigH}. ${changes} lead changes.`}>
           <svg ref={svgRef} className="flow scrub" viewBox={`0 0 ${W} ${H}`} aria-hidden="true"
             onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); setScrub(tAt(e)); }}
