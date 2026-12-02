@@ -168,14 +168,21 @@ export function BracketPage({ id, embedded, picker }) {
   const shown = follow === 'none' ? null : follow || (mine.find((x) => !x.out) || mine[0])?.team.id || null;
   const path = useMemo(() => (b ? pathOf(b, shown) : new Set()), [b, shown]);
   const d = wide ? { rh: 27, colW: 200, gapX: 44, pitch: 80, label: 16, top: 6, pad: 18 } : { rh: 23, colW: 160, gapX: 28, pitch: 70, label: 15, top: 6, pad: 16 };
-  const L = useMemo(() => (b ? layoutTree(b, d) : null), [b, wide]);
+  // A play-in round (March's First Four) stays out of the tree until it's picked on the rail.
+  const [ffOn, setFfOn] = useState(false);
+  useEffect(() => { setFfOn(false); }, [yr]);
+  const off = b && !ffOn && b.rounds.length > 2 && /^(first four|opening round)$/i.test(b.rounds[0].name) ? 1 : 0;
+  const bv = useMemo(() => (b && off ? { ...b, rounds: b.rounds.slice(off).map((r, i) => ({ ...r, i })) } : b), [b, off]);
+  const L = useMemo(() => (bv ? layoutTree(bv, d) : null), [bv, wide]);
   const scroller = useRef(null);
   const heads = useRef(null);
   const Y0 = 8; // space above the first box (its time label sits in the layout's own top margin)
   const [at, setAt] = useState(0);
   // Open on the round before the one being played, so the results lead into what's next.
   const startCol = b ? Math.max(0, b.current - (b.rounds[b.current]?.games.some((g) => g.state !== 'pre') ? 0 : 1)) : 0;
-  useEffect(() => { const el = scroller.current; if (el && L) { el.scrollLeft = L.cols[startCol].x - d.pad; if (heads.current) heads.current.style.transform = `translateX(${-el.scrollLeft}px)`; setAt(startCol); } }, [!!L, wide, yr, !!b]);
+  useEffect(() => { const el = scroller.current; if (el && L) { const c = Math.max(0, startCol - off); el.scrollLeft = L.cols[c].x - d.pad; if (heads.current) heads.current.style.transform = `translateX(${-el.scrollLeft}px)`; setAt(c + off); } }, [!!L, wide, yr, !!b]);
+  // Just opened the play-in round: show it.
+  useEffect(() => { const el = scroller.current; if (ffOn && el) { el.scrollLeft = 0; if (heads.current) heads.current.style.transform = 'translateX(0px)'; setAt(0); } }, [ffOn]);
   useEffect(() => { if (b) ensureColors(b.teams.map((x) => x.team), 48); }, [b]);
   if (!t) return <Empty>That tournament is not in the app.</Empty>;
   const yearPick = years.length > 1 ? (
@@ -192,13 +199,13 @@ export function BracketPage({ id, embedded, picker }) {
   if (q.loading && !b) return <>{top}<Loading rows={6} /></>;
   if (q.error && !b) return <>{top}<Problem error={q.error} retry={q.reload} /></>;
   if (!b.rounds.some((r) => r.games.length)) return <>{top}<Empty>{yr || !live0 ? `No ${t0.name} games from ${yearLabel(t0, yr || def)} in the feed.` : `The ${t0.name} bracket is not out yet. It fills in here once the matchups are set.`}</Empty></>;
-  const jump = (i) => { scroller.current?.scrollTo({ left: L.cols[i].x - d.pad, behavior: 'smooth' }); setAt(i); };
+  const jump = (i) => { if (i < off) { setFfOn(true); return; } scroller.current?.scrollTo({ left: L.cols[i - off].x - d.pad, behavior: 'smooth' }); setAt(i); };
   const onScroll = () => {
     if (heads.current) heads.current.style.transform = `translateX(${-scroller.current.scrollLeft}px)`;
-    const x = scroller.current.scrollLeft + d.pad; let best = 0; L.cols.forEach((c, i) => { if (Math.abs(c.x - x) < Math.abs(L.cols[best].x - x)) best = i; }); if (best !== at) setAt(best); };
+    const x = scroller.current.scrollLeft + d.pad; let best = 0; L.cols.forEach((c, i) => { if (Math.abs(c.x - x) < Math.abs(L.cols[best].x - x)) best = i; }); if (best + off !== at) setAt(best + off); };
   const live = b.rounds.some((r) => r.games.some((g) => g.state === 'live'));
   const alive = b.teams.filter((x) => !x.out), out = b.teams.filter((x) => x.out);
-  const last = b.rounds.length - 1;
+  const last = b.rounds.length - 1, lastCol = L.cols.length - 1;
   const roundState = (r) => (r.games.some((g) => g.state === 'live') ? 'live' : r.games.length && r.games.every((g) => g.state === 'final') ? 'final' : r.games.length ? 'pre' : 'tbd');
   return (
     <div className="bk">
@@ -232,9 +239,9 @@ export function BracketPage({ id, embedded, picker }) {
             const st = roundState(c.r);
             return (
               <div key={i} className="bkch" style={{ left: c.x, width: d.colW }}>
-                {i === last ? (t.rounds[last].toUpperCase()) : c.r.name.toUpperCase()}
-                {t.series?.[i] ? <span className="bo">Best of {t.series[i]}{st === 'final' ? ' · Final' : ''}{st === 'live' ? <b className="lvb"> · Live</b> : ''}</span>
-                  : st === 'tbd' && (t.reseed || []).includes(i) ? <i>RESEEDED</i> : st === 'final' ? <i>FINAL</i> : st === 'live' ? <i className="lv">LIVE</i> : st === 'pre' ? <i className="up">{span(c.r)}</i> : null}
+                {i === lastCol ? (t.rounds[last].toUpperCase()) : c.r.name.toUpperCase()}
+                {t.series?.[i + off] ? <span className="bo">Best of {t.series[i + off]}{st === 'final' ? ' · Final' : ''}{st === 'live' ? <b className="lvb"> · Live</b> : ''}</span>
+                  : st === 'tbd' && (t.reseed || []).includes(i + off) ? <i>RESEEDED</i> : st === 'final' ? <i>FINAL</i> : st === 'live' ? <i className="lv">LIVE</i> : st === 'pre' ? <i className="up">{span(c.r)}</i> : null}
               </div>
             );
           })}
@@ -252,7 +259,7 @@ export function BracketPage({ id, embedded, picker }) {
           </svg>
           {t.seeded ? (() => {
             // Conference labels at the top of each group in the widest round.
-            const S = b.rounds.map((r) => Math.max(r.slots, r.games.length)); let sp = 0; S.forEach((n, i) => { if (n === Math.max(...S)) sp = i; });
+            const S = bv.rounds.map((r) => Math.max(r.slots, r.games.length)); let sp = 0; S.forEach((n, i) => { if (n === Math.max(...S)) sp = i; });
             const per = S[sp] / t.seeded.length;
             // Each half is labeled by the conference most of its teams play in (when known), not just by position.
             const nameOf = (gi) => {
@@ -264,7 +271,7 @@ export function BracketPage({ id, embedded, picker }) {
             return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it && nameOf(gi) ? <div key={gi} className="bkgrp" style={{ left: L.cols[sp].x, top: Y0 + it.c - L.boxH / 2 - d.label - 2 }}>{nameOf(gi)}</div> : null; });
           })() : null}
           {L.cols.map((c, i) => c.items.map((it, k) => (
-            <Match key={i + ':' + k} g={it.g} adv={it.adv} multi={roundDays(c.r).length > 1} x={c.x} y={Y0 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === last ? b.champion : null} />
+            <Match key={i + ':' + k} g={it.g} adv={it.adv} multi={roundDays(c.r).length > 1} x={c.x} y={Y0 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === lastCol ? b.champion : null} />
           )))}
         </div>
       </div>
