@@ -177,6 +177,20 @@ export const Ball = ({ red }) => (
 );
 // Network names short enough for a score row: "ACC Network" reads "ACC Net".
 export const shortTv = (n) => String(n || '').replace(/\bNetwork\b/i, 'Net').replace(/^Big Ten Net$/i, 'BTN').replace(/^Prime Video$/i, 'Prime');
+// A team name and its record on one line: the type steps down a little to fit, and wraps only when even that won't do.
+function NameLine({ name, record }) {
+  const ref = useRef(null);
+  const [fs, setFs] = useState(null);
+  const [wrap, setWrap] = useState(false);
+  useLayoutEffect(() => { setFs(null); setWrap(false); }, [name, record]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || wrap || el.scrollWidth <= el.clientWidth + 0.5) return;
+    const cur = fs ?? parseFloat(getComputedStyle(el).fontSize);
+    if (cur > 12.5) setFs(cur - 0.5); else setWrap(true);
+  });
+  return <span ref={ref} className={'nmt' + (wrap ? ' wrap' : ' one')} style={fs ? { fontSize: fs } : undefined}>{name} <small>{record}</small></span>;
+}
 export function GameRow({ g, showLg = true }) {
   const fin = g.state === 'final', pre = g.state === 'pre' || g.state === 'off';
   const h = parseInt(g.home.score, 10), a = parseInt(g.away.score, 10);
@@ -184,7 +198,7 @@ export function GameRow({ g, showLg = true }) {
   const side = (t, mine, theirs) => (
     <span className={'side' + (lose(mine, theirs) ? ' lose' : '')}>
       <RankBlob team={t} rank={t.rank} />
-      <span className="nm"><span className="nmt">{t.name} <small>{t.record}</small></span>{g.poss && g.poss === String(t.id) ? <Ball red={g.redZone} /> : null}</span>
+      <span className="nm"><NameLine name={t.name} record={t.record} />{g.poss && g.poss === String(t.id) ? <Ball red={g.redZone} /> : null}</span>
       <span className="sc">{pre ? '' : t.score}</span>
     </span>
   );
