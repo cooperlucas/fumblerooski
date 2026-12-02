@@ -860,7 +860,7 @@ function useLeaderFilters(lg) {
     if (POWER[lg]) {
       const p = groups.filter((g) => isPower(lg, g.name));
       const rest = groups.filter((g) => !isPower(lg, g.name) && !/independ/i.test(g.name));
-      if (p.length) out.push({ id: 'power', label: lg === 'cfb' ? 'Power 4' : 'Power confs', ids: ids(p) });
+      if (p.length) out.push({ id: 'power', label: lg === 'cfb' ? 'Power 4' : 'Power conferences', ids: ids(p) });
       if (lg === 'cfb' && rest.length) out.push({ id: 'g6', label: 'Group of 6', ids: ids(rest) });
       if (lg !== 'cfb' && rest.length) out.push({ id: 'mid', label: 'Mid-majors', ids: ids(rest) });
     }
@@ -881,7 +881,7 @@ function useGameFilter(lg, sub, pickDiv) {
     const ids = (gs) => new Set(gs.flatMap((g) => g.rows.map((r) => r.team.id)));
     const out = [{ id: 'top25', label: 'Top 25' }];
     const p = sub ? [] : groups.filter((g) => isPower(lg, g.name)), rest = sub ? [] : groups.filter((g) => !isPower(lg, g.name) && !/independ/i.test(g.name));
-    if (p.length) out.push({ id: 'power', label: lg === 'cfb' ? 'Power 4' : 'Power confs', ids: ids(p) });
+    if (p.length) out.push({ id: 'power', label: lg === 'cfb' ? 'Power 4' : 'Power conferences', ids: ids(p) });
     if (rest.length) out.push({ id: 'rest', label: lg === 'cfb' ? 'Group of 6' : 'Mid-majors', ids: ids(rest) });
     [...groups].sort((a, b) => a.name.localeCompare(b.name)).forEach((g) => out.push({ id: 'g:' + g.name, label: g.name, ids: ids([g]) }));
     return out;
