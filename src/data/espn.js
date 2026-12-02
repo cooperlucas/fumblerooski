@@ -5,7 +5,7 @@
 // Feed: ESPN's public site API. It is unofficial and its terms do not cover commercial use,
 // so treat it as private-beta only.
 
-import { tourneyById, buildBracket } from './bracket.js';
+import { tourneyById, buildBracket, forSeason } from './bracket.js';
 import { LEAGUE, LEAGUES } from './leagues.js';
 import { scrub, cleanText } from './guard.js';
 import { COLLEGE_COLORS, PRO_COLORS } from './teamColors.js';
@@ -494,12 +494,44 @@ async function dayBracket(t) {
   return buildBracket(t, games, { seeds });
 }
 
+// A past season of a day-by-day tournament (MLS): its game days from that season's calendar, October on.
+async function pastDayBracket(t, season) {
+  const cal = await get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), dates: String(season) }));
+  const days = (cal.leagues?.[0]?.calendar || []).map((d) => String(d).slice(0, 10).replace(/-/g, ''))
+    .filter((d) => d >= `${season}1001` && d <= `${season + 1}0131`);
+  const queue = [...days], games = [];
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let d = queue.shift(); d; d = queue.shift()) {
+      try {
+        const data = await get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), dates: d }));
+        for (const e of data.events || []) {
+          const g = normEvent(e, t.lg);
+          const label = String(e.season?.slug || '').replace(/-{2,}/g, ' - ').replace(/-/g, ' ');
+          if (g.id && !g.ghost && t.roundOf(label) >= 0) games.push({ ...g, seriesNote: g.note, note: label });
+        }
+      } catch { /* skip that day */ }
+    }
+  }));
+  // Seeds from that season's conference tables.
+  const seeds = {};
+  try {
+    const st = await get(url(V2, t.lg, '/standings', { season: String(season) }));
+    for (const c of st.children || []) for (const e of c.standings?.entries || []) {
+      const n = Number((e.stats || []).find((x) => x.name === 'playoffSeed' || x.name === 'rank')?.value);
+      if (e.team?.abbreviation && n) seeds[e.team.abbreviation] = n;
+    }
+  } catch { /* no seeds */ }
+  return buildBracket(t, games, { plainSeeds: seeds });
+}
 // A tournament's games, read week by week from its division's scoreboard, then built into a bracket (see bracket.js).
-export async function getBracket(id) {
-  const t = tourneyById(id);
+// season: a past year (the season it started in) or none for the one going on.
+export async function getBracket(id, season) {
+  const t = forSeason(tourneyById(id), season);
   if (!t) throw new FeedError('No such tournament.', 404);
-  if (t.fetch === 'days') return dayBracket(t);
-  const res = await Promise.allSettled(t.weeks.map(([type, week]) => get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), groups: t.group, seasontype: String(type), week: String(week), limit: '300' }))));
+  if (t.fetch === 'days') return season ? pastDayBracket(t, season) : dayBracket(t);
+  // A past season reads a week further each way (playoff calendars moved around over the years).
+  const weeks = season ? [[2, 10], [2, 11], ...t.weeks.filter(([ty, w]) => !(ty === 2 && w < 12))] : t.weeks;
+  const res = await Promise.allSettled(weeks.map(([type, week]) => get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), groups: t.group, seasontype: String(type), week: String(week), limit: '300', ...(season ? { dates: String(season) } : {}) }))));
   if (res.every((r) => r.status === 'rejected')) throw res[0].reason;
   const games = res.flatMap((r) => (r.status === 'fulfilled' ? r.value.events || [] : [])).map((e) => normEvent(e, t.lg)).filter((g) => g.id && !g.ghost);
   return buildBracket(t, games);

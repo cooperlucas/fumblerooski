@@ -35,6 +35,45 @@ export const TOURNEYS = [
 ];
 export const tourneyById = (id) => TOURNEYS.find((t) => t.id === id) || null;
 
+/* ---------- Past seasons ---------- */
+// The first season ESPN has each tournament's games for.
+export const FIRST_YEAR = { cfp: 2014, fcs: 2008, d2: 2011, d3: 2011, mls: 2003 };
+// The four-team CFP's semifinals were bowl games, and ESPN's notes only give the bowl's name.
+const CFP_SEMIS = { 2014: ['Rose', 'Sugar'], 2015: ['Orange', 'Cotton'], 2016: ['Peach', 'Fiesta'], 2017: ['Rose', 'Sugar'], 2018: ['Orange', 'Cotton'],
+  2019: ['Peach', 'Fiesta'], 2020: ['Rose', 'Sugar'], 2021: ['Orange', 'Cotton'], 2022: ['Peach', 'Fiesta'], 2023: ['Rose', 'Sugar'] };
+// A tournament as it was played in a past season. Every game is in, so the bracket comes straight from who advanced:
+// rounds that season didn't have drop out, each round is as wide as its games, and nothing is reseeded or guessed.
+export function forSeason(t, year) {
+  if (!t || !year) return t;
+  const p = { ...t, past: true, season: Number(year), reseed: [], years: {} };
+  if (t.id === 'cfp' && year < 2024) {
+    const champ = /(CFP|College Football Playoff).*National Championship/i;
+    const semi = new RegExp(`\\b(${(CFP_SEMIS[year] || ['none']).join('|')}) Bowl`, 'i');
+    Object.assign(p, { rounds: ['Semifinals', 'National Championship'], slots: [2, 1],
+      match: new RegExp(`${champ.source}|${semi.source}`, 'i'), roundOf: (n) => (champ.test(n) ? 1 : semi.test(n) ? 0 : -1) });
+  }
+  if (t.id === 'fcs') p.match = /^(NCAA\s+)?(FCS|Divis?ion\s+I)\s+(Football\s+)?Championship/i; // 2008's notes say "DIVISON"
+  if (t.id === 'mls') {
+    // Formats over the years: knockout rounds and play-ins, two-legged conference semis and finals (to 2018), best-of-3 Round One (2023 on).
+    Object.assign(p, { match: /knockout|wild card|play.?in|round one|first round|semi|final|mls cup/i, series: year >= 2023 ? t.series : {}, aggregate: year < 2019, seeded: null,
+      roundOf: (n) => { const x = String(n).trim(); return /preseason|regular/i.test(x) ? -1 : /knockout|wild card|play.?in/i.test(x) ? 0 : /round one|first round/i.test(x) ? 1
+        : /semi/i.test(x) ? 2 : /mls cup|^final$/i.test(x) ? 4 : /final/i.test(x) ? 3 : -1; } });
+  }
+  return p;
+}
+// A two-legged tie as one box: goals added up over both legs (a level tie goes to whoever won the deciding leg, on penalties).
+function asAggregate(legs) {
+  const list = [...legs].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const g0 = list[list.length - 1];
+  const sum = (id) => list.reduce((n, g) => n + (Number(g.away.id === id ? g.away.score : g.home.id === id ? g.home.score : 0) || 0), 0);
+  const done = list.every((g) => g.state === 'final');
+  const a = sum(g0.away.id), h = sum(g0.home.id);
+  const lastW = winnerOf(g0);
+  const win = (id) => done && (a !== h ? (id === g0.away.id ? a > h : h > a) : lastW?.id === id);
+  return { ...g0, id: 'a' + g0.id, legs: list.length, state: done ? 'final' : list.some((g) => g.state === 'live') ? 'live' : 'pre', open: g0.id,
+    away: { ...g0.away, score: String(a), winner: win(g0.away.id) }, home: { ...g0.home, score: String(h), winner: win(g0.home.id) } };
+}
+
 // Within one division's scoreboard, ESPN sometimes files a game under the wrong division's name ("Division III
 // Championship - Quarterfinal" in the D-II feed), so any NCAA football championship round counts there.
 const ANY_NCAA = /^(NCAA\s+)?(FCS|Division\s+I{1,3})\s+(Football\s+)?Championship/i;
@@ -98,7 +137,7 @@ export const winnerOf = (g) => {
 // games: normalized scoreboard games (any order, duplicates fine). Returns rounds in bracket order, with links:
 // game.from = { away, home } (the earlier game each team came from, by id, or null), game.next = { id, side }.
 export function buildBracket(t, games, extra) {
-  const rounds = t.rounds.map((name, i) => ({ name, i, slots: t.slots?.[i] || 0, games: [] }));
+  let rounds = t.rounds.map((name, i) => ({ name, i, slots: t.slots?.[i] || 0, games: [] }));
   const seen = new Set();
   for (const g of games) {
     if (!g?.id || seen.has(g.id)) continue;
@@ -107,10 +146,20 @@ export function buildBracket(t, games, extra) {
     seen.add(g.id);
     rounds[r].games.push({ ...g, round: r, from: { away: null, home: null }, next: null, bye: { away: false, home: false } });
   }
+  if (t.aggregate) for (const r of rounds) {
+    const by = new Map();
+    for (const g of r.games) { const k = [g.away.id, g.home.id].sort().join(':'); if (!by.has(k)) by.set(k, []); by.get(k).push(g); }
+    r.games = [...by.values()].map((gs) => (gs.length > 1 ? { ...asAggregate(gs), round: r.i, from: { away: null, home: null }, next: null, bye: { away: false, home: false } } : gs[0]));
+  }
   for (const [ri, bestOf] of Object.entries(t.series || {})) {
     const r = rounds[ri], by = new Map();
     for (const g of r.games) { const k = [g.away.id, g.home.id].sort().join(':'); if (!by.has(k)) by.set(k, []); by.get(k).push(g); }
     r.games = [...by.values()].map((gs) => ({ ...asSeries(gs, bestOf), round: r.i, from: { away: null, home: null }, next: null, bye: { away: false, home: false } }));
+  }
+  // A past season: keep only the rounds it had, each as wide as its games.
+  if (t.past) {
+    rounds = rounds.filter((r) => r.games.length);
+    rounds.forEach((r, i) => { r.i = i; r.slots = r.games.length; r.games.forEach((g) => { g.round = i; }); });
   }
   const byId = new Map(rounds.flatMap((r) => r.games.map((g) => [g.id, g])));
   const byDate = (a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id));
@@ -148,6 +197,7 @@ export function buildBracket(t, games, extra) {
     for (const grp of t.seeded) for (const sd of tops) { const hit = Object.entries(extra.seeds).find(([, v]) => v.group === grp && v.seed === sd); if (hit) order.push(hit[0]); }
     key = { order, seeds: Object.fromEntries(Object.entries(extra.seeds).map(([a, v]) => [a, v.seed])) };
   }
+  if (extra?.plainSeeds) for (const r of rounds) for (const g of r.games) for (const tm of [g.away, g.home]) if (realTeam(tm) && !tm.seed && extra.plainSeeds[tm.abbr]) tm.seed = extra.plainSeeds[tm.abbr];
   if (key?.seeds) for (const r of rounds) for (const g of r.games) for (const tm of [g.away, g.home]) if (!tm.seed && key.seeds[tm.abbr]) tm.seed = key.seeds[tm.abbr];
   // One rule for every matchup: the better seed on top (a seeded team over an unseeded one). No seeds: home stays on the bottom.
   const sdOf = (tm) => (realTeam(tm) && Number(tm.seed) > 0 ? Number(tm.seed) : 999);
@@ -191,11 +241,11 @@ export function buildBracket(t, games, extra) {
     }
     rounds[k].games = [...out, ...rounds[k].games.filter((g) => !took.has(g.id)).sort(byDate)];
   }
-  // The round to open on: the first with a game not finished; else the last one played.
-  let current = rounds.findIndex((r) => r.games.some((g) => g.state !== 'final'));
+  // The round to open on: the first with a game not finished; else the last one played (a past season opens at its start).
+  let current = t.past ? 0 : rounds.findIndex((r) => r.games.some((g) => g.state !== 'final'));
   if (current < 0) for (const r of rounds) if (r.games.length) current = r.i;
   if (current < 0) current = 0;
-  const fin = rounds[rounds.length - 1].games[0];
+  const fin = rounds[rounds.length - 1]?.games[0];
   const champion = fin && fin.state === 'final' ? winnerOf(fin) : null;
   // Every team still in it, or out, and the last round each reached.
   const teams = new Map();

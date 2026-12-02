@@ -983,3 +983,6 @@ button.pick.date { cursor: pointer; }
 .cols4 .srow .v2, .cols4 .shead .c2h { width: 44px; }
 .cols4 .srow .sk, .cols4 .shead .skh { width: 38px; }
 .srow .nm { min-width: 0; }
+.bkyear select { max-width: 92px; }
+.bkbar .bkcount { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.bkbar:has(.bkyear) .bkfollow:not(.bkyear) select { max-width: 150px; }

@@ -1,7 +1,7 @@
 // Tournament brackets, drawn like a TV bracket: rounds as columns, thin connector lines, scroll sideways through the rounds.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getBracket, ensureColors, liveColor } from './data/espn.js';
-import { TOURNEYS, tourneyById, tourneyFor, tourneyInSeason, pathOf, winnerOf, realTeam, roundOf } from './data/bracket.js';
+import { TOURNEYS, tourneyById, tourneyFor, tourneyInSeason, pathOf, winnerOf, realTeam, roundOf, FIRST_YEAR } from './data/bracket.js';
 import { useQuery, useFavs, favKey } from './data/store.js';
 import { go, Loading, Problem, Empty, Stamp, useSticky, statusLabel, shortStatus, fmtTime } from './ui.jsx';
 
@@ -12,7 +12,9 @@ export const Trophy = ({ size = 16 }) => (
 );
 
 const bracketRefresh = (b) => (b?.rounds?.some((r) => r.games.some((g) => g.state === 'live')) ? 30000 : 300000);
-export function useBracket(id) { return useQuery(id ? `bracket:${id}` : null, () => getBracket(id), bracketRefresh); }
+export function useBracket(id, season) { return useQuery(id ? `bracket:${id}${season ? ':' + season : ''}` : null, () => getBracket(id, season || undefined), season ? () => 3600000 : bracketRefresh); }
+// The season going on now (football and soccer seasons are named for the year they start).
+const nowSeason = () => { const d = new Date(); return d.getFullYear() - (d.getMonth() < 6 ? 1 : 0); };
 
 // The way in from a list of games or a game page: one slim bar per tournament in view.
 export function TourneyBar({ games, style }) {
@@ -143,9 +145,13 @@ export function layoutTree(b, d) {
 }
 
 export function BracketPage({ id, embedded }) {
-  const t = tourneyById(id);
-  const q = useBracket(t ? id : null);
+  const t0 = tourneyById(id);
+  // Past seasons: back as far as ESPN has the games.
+  const [yr, setYr] = useSticky(`bk:${id}:yr`, null);
+  const q = useBracket(t0 ? id : null, yr);
   const b = q.data;
+  const t = b?.t || t0; // the format as that season was played
+  const years = FIRST_YEAR[id] ? Array.from({ length: nowSeason() - FIRST_YEAR[id] + 1 }, (_, i) => nowSeason() - i) : [];
   const wide = useWide();
   const favs = useFavs();
   const favIds = useMemo(() => new Set(favs.filter((f) => t && f.lg === t.lg).map((f) => String(f.id))), [favs, t]);
@@ -161,12 +167,21 @@ export function BracketPage({ id, embedded }) {
   const [at, setAt] = useState(0);
   // Open on the round before the one being played, so the results lead into what's next.
   const startCol = b ? Math.max(0, b.current - (b.rounds[b.current]?.games.some((g) => g.state !== 'pre') ? 0 : 1)) : 0;
-  useEffect(() => { const el = scroller.current; if (el && L) { el.scrollLeft = L.cols[startCol].x - d.pad; if (heads.current) heads.current.style.transform = `translateX(${-el.scrollLeft}px)`; setAt(startCol); } }, [!!L, wide]);
+  useEffect(() => { const el = scroller.current; if (el && L) { el.scrollLeft = L.cols[startCol].x - d.pad; if (heads.current) heads.current.style.transform = `translateX(${-el.scrollLeft}px)`; setAt(startCol); } }, [!!L, wide, yr, !!b]);
   useEffect(() => { if (b) ensureColors(b.teams.map((x) => x.team), 48); }, [b]);
   if (!t) return <Empty>That tournament is not in the app.</Empty>;
-  if (q.loading && !b) return <Loading rows={6} />;
-  if (q.error && !b) return <Problem error={q.error} retry={q.reload} />;
-  if (!b.rounds.some((r) => r.games.length)) return <Empty>The {t.name} bracket is not out yet. It fills in here once the matchups are set.</Empty>;
+  const yearPick = years.length > 1 ? (
+    <label className="bkfollow bkyear">
+      <span style={{ position: 'absolute', left: -9999 }}>Season</span>
+      <select value={yr || nowSeason()} onChange={(e) => setYr(Number(e.target.value) === nowSeason() ? null : Number(e.target.value))}>
+        {years.map((y) => <option key={y} value={y}>{y}</option>)}
+      </select>
+      <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4 L6 8 L10 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </label>
+  ) : null;
+  if (q.loading && !b) return <>{yearPick ? <div className="bkbar">{yearPick}</div> : null}<Loading rows={6} /></>;
+  if (q.error && !b) return <>{yearPick ? <div className="bkbar">{yearPick}</div> : null}<Problem error={q.error} retry={q.reload} /></>;
+  if (!b.rounds.some((r) => r.games.length)) return <>{yearPick ? <div className="bkbar">{yearPick}</div> : null}<Empty>{yr ? `No ${t0.name} games from ${yr} in the feed.` : `The ${t0.name} bracket is not out yet. It fills in here once the matchups are set.`}</Empty></>;
   const jump = (i) => { scroller.current?.scrollTo({ left: L.cols[i].x - d.pad, behavior: 'smooth' }); setAt(i); };
   const onScroll = () => {
     if (heads.current) heads.current.style.transform = `translateX(${-scroller.current.scrollLeft}px)`;
@@ -188,6 +203,7 @@ export function BracketPage({ id, embedded }) {
         })}
       </div>
       <div className="bkbar">
+        {yearPick}
         <span className="bkcount">{b.champion ? <><Trophy size={13} /> {b.champion.name}</> : `${b.teams.length} teams · ${alive.length} left`}</span>
         <label className="bkfollow">
           <span style={{ position: 'absolute', left: -9999 }}>Follow a team</span>
