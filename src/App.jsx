@@ -879,6 +879,9 @@ function useGameFilter(lg, sub, pickDiv) {
   const st = useQuery(college ? `standings:${lg}${div ? ':' + div : ''}` : null, () => getStandings(lg, div), () => 600000);
   const [fid, setFid] = useSticky('gf:' + lg + (sub ? ':' + sub : ''), 'all');
   useEffect(() => { const h = gfHandoff[lg]; if (h && (h.sub || '') === (sub || '')) { delete gfHandoff[lg]; setFid(h.fid); } }, [lg, sub, setFid]);
+  // Switching leagues on Scores (CFB to men's or women's hoops) starts the new league on all games.
+  const lastLg = useRef(lg);
+  useEffect(() => { if (lastLg.current !== lg) { lastLg.current = lg; setFid('all'); } }, [lg, setFid]);
   const opts = useMemo(() => {
     const groups = st.data?.groups || [];
     const ids = (gs) => new Set(gs.flatMap((g) => g.rows.map((r) => r.team.id)));
