@@ -3391,8 +3391,8 @@ function Search() {
                 <div className="ftiles">
                   {favs.map((t) => (
                     <button key={favKey(t)} className="ftile" aria-label={t.name} onClick={() => { tapped.current = true; go(`team/${t.lg}/${t.id}`); }}>
-                      <Blob team={t} size={46} radius={13} />
-                      {LEAGUE[t.lg]?.college ? <span className="flg" style={{ color: LEAGUE[t.lg].color }}>{LEAGUE[t.lg].short}</span> : null}
+                      <Blob team={t} size={64} radius={17} />
+                      {LEAGUE[t.lg]?.college ? <span className="flg">{LEAGUE[t.lg].short}</span> : null}
                     </button>
                   ))}
                 </div>
