@@ -99,7 +99,7 @@ export const TOURNEYS = [
     pick: (n) => /^WBIT/i.test(n), match: /^WBIT/i, rounds: ['First Round', 'Second Round', 'Quarterfinals', 'Semifinals', 'Championship'], slots: [16, 8, 4, 2, 1],
     roundOf: (n) => (/1st round|first round/i.test(n) ? 0 : /2nd round|second round/i.test(n) ? 1 : /quarter/i.test(n) ? 2 : /semi/i.test(n) ? 3 : /champ|final/i.test(n) ? 4 : -1) },
   // The rest of March: the College Basketball Crown, CBI and CIT; the WNIT and WBI.
-  post('crown', 'ncaam', 'College Basketball Crown', 'Crown', /crown/i),
+  post('crown', 'ncaam', 'Crown', 'Crown', /crown/i),
   post('cbi', 'ncaam', 'CBI', 'CBI', /\bCBI\b|college basketball invitational/i),
   post('cit', 'ncaam', 'CIT', 'CIT', /\bCIT\b|collegeinsider/i),
   post('wnit', 'ncaaw', 'WNIT', 'WNIT', /\bWNIT\b|women'?s nit/i),
