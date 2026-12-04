@@ -3216,7 +3216,15 @@ export function gameLeaders(data, game, lg, plusMinus) {
       }
     }
     cand.sort((x, y) => y.score - x.score);
-    const stars = cand.slice(0, 3).map((c, i) => ({ ...item(c.p, '', c.line), star: i + 1, tid: c.tid }));
+    // Winning team always gets the first star and at least two of the three.
+    const top = cand.find((c) => c.tid === winner) || cand[0];
+    const rest = cand.filter((c) => c !== top);
+    let pick = rest.slice(0, 2);
+    if (top && top.tid === winner && pick.filter((c) => c.tid === winner).length < 1) {
+      const w = rest.find((c) => c.tid === winner);
+      if (w) pick = [w, ...pick.filter((c) => c !== w)].slice(0, 2).sort((x, y) => y.score - x.score);
+    }
+    const stars = (top ? [top, ...pick] : []).map((c, i) => ({ ...item(c.p, '', c.line), star: i + 1, tid: c.tid }));
     return stars.length ? { stars } : null;
   }
   return rows.length ? { rows } : null;
