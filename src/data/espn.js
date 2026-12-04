@@ -3179,9 +3179,10 @@ export function gameLeaders(data, game, lg, plusMinus) {
     const g1 = (p) => Object.values(p.by)[0] || {};
     const take = (l, label, tie) => { let top = null, tv = -1; for (const p of l) { const v = num(g1(p)[label]) * 1000 + (tie ? num(g1(p)[tie]) : 0); if (v > tv) { top = p; tv = v; } } return top; };
     const fg = (v) => String(v ?? '').replace('-', '/');
-    both('Points', (l) => { const p = take(l, 'PTS'); return p ? item(p, g1(p).PTS, [`${fg(g1(p).FG)} FG`, g1(p).FT && g1(p).FT !== '0-0' ? `${fg(g1(p).FT)} FT` : '', plus(p)].filter(Boolean).join(', ')) : null; });
-    both('Rebounds', (l) => { const p = take(l, 'REB'); return p ? item(p, g1(p).REB, [g1(p).DREB != null ? `${g1(p).DREB} DREB, ${g1(p).OREB} OREB` : '', plus(p)].filter(Boolean).join(', ')) : null; });
-    both('Assists', (l) => { const p = take(l, 'AST'); return p ? item(p, g1(p).AST, [`${g1(p).TO ?? 0} TO`, g1(p).MIN ? `${g1(p).MIN} MIN` : '', plus(p)].filter(Boolean).join(', ')) : null; });
+    both('Points', (l) => { const p = take(l, 'PTS'); return p ? item(p, g1(p).PTS, [`${fg(g1(p).FG)} FG`, g1(p).FT && g1(p).FT !== '0-0' ? `${fg(g1(p).FT)} FT` : ''].filter(Boolean).join(', ')) : null; });
+    both('Rebounds', (l) => { const p = take(l, 'REB'); return p ? item(p, g1(p).REB, [g1(p).DREB != null ? `${g1(p).DREB} DREB, ${g1(p).OREB} OREB` : ''].filter(Boolean).join(', ')) : null; });
+    both('Assists', (l) => { const p = take(l, 'AST'); return p ? item(p, g1(p).AST, [`${g1(p).TO ?? 0} TO`, g1(p).MIN ? `${g1(p).MIN} MIN` : ''].filter(Boolean).join(', ')) : null; });
+    both('+/-', (l) => { let top = null, tv = -Infinity; for (const p of l) { const s = plus(p); if (s === '') continue; const v = Number(s); if (v > tv) { top = p; tv = v; } } return top ? item(top, plus(top), `${g1(top).PTS ?? 0} PTS`) : null; });
   } else if (L.sport === 'baseball') {
     const bat = (p) => p.by.batting || p.by.hitting || Object.values(p.by).find((g) => g.AB != null) || {};
     const pit = (p) => p.by.pitching || Object.values(p.by).find((g) => g.IP != null) || {};
