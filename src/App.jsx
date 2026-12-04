@@ -2802,7 +2802,7 @@ function GameLeaders({ leaders, game, onBox }) {
           return open ? <button key={it.id} className="glstar" onClick={open}>{body}</button> : <div key={it.id} className="glstar">{body}</div>;
         }) : (
           <>
-            <div className="glhead"><span><Blob team={game.away} size={26} radius={8} /> {game.away.abbr}</span><span>{game.home.abbr} <Blob team={game.home} size={26} radius={8} /></span></div>
+            <div className="glhead"><span>{game.away.name}</span><span>{game.home.name}</span></div>
             {leaders.rows.map((r) => (
               <div className="glrow" key={r.label}>
                 {who(r.away, game.away, false)}
