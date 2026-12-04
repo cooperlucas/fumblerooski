@@ -3128,7 +3128,97 @@ export function gameFromSummary(lg, id, data) {
     pbp: L.sport === 'football' ? [] : normPlays(Array.isArray(data.plays) && data.plays.length ? data.plays : data.keyEvents),
     venue: [data.gameInfo?.venue?.fullName, [data.gameInfo?.venue?.address?.city, data.gameInfo?.venue?.address?.state || data.gameInfo?.venue?.address?.country].filter(Boolean).join(', ')].filter(Boolean).map(cleanText).join(' · '),
     preview: started ? null : normPreview(data, game, lg),
+    leaders: (() => { try { return gameLeaders(data, game, lg, plusMinus); } catch { return null; } })(),
   };
+}
+
+/* ---------- game leaders: the top performer per team in each headline stat, for a finished game ---------- */
+// Reads the box score the feed sends (and soccer's rosters). Hockey gets three stars picked from the box, since the
+// feed sends no official ones. Returns { rows: [{ label, away, home }] } or { stars: [...] }, or null.
+// "Patrick Mahomes" -> "P. Mahomes"; one-word names stay.
+const initialName = (n) => { const w = String(n).trim().split(/\s+/); return w.length > 1 && !/^\w\.$/.test(w[0]) ? `${w[0][0]}. ${w.slice(1).join(' ')}` : String(n); };
+export function gameLeaders(data, game, lg, plusMinus) {
+  const L = LEAGUE[lg];
+  if (game.state !== 'final') return null;
+  const teamIds = [String(game.away.id), String(game.home.id)];
+  const num = (v) => { const n = parseFloat(String(v).replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
+  // Every player in a team's box groups: { id, name, pos, jersey, by: { groupName: { LABEL: value } } }
+  const players = (tid) => {
+    const side = (data.boxscore?.players || []).find((p) => String(p.team?.id) === tid);
+    const map = new Map();
+    for (const g of side?.statistics || []) {
+      const labels = (g.labels || g.names || g.keys || []).map((l) => cleanText(l));
+      const gname = String(g.name || g.type || '').toLowerCase();
+      for (const a of g.athletes || []) {
+        if (a.didNotPlay || !(a.stats || []).length) continue;
+        const id = String(a.athlete?.id ?? ''); if (!id) continue;
+        if (!map.has(id)) map.set(id, { id, tid, name: initialName(cleanText(a.athlete?.displayName || a.athlete?.shortName || '')), pos: a.athlete?.position?.abbreviation || '', jersey: a.athlete?.jersey != null ? String(a.athlete.jersey) : '', by: {} });
+        const row = {}; labels.forEach((l, i) => { row[l] = a.stats[i]; });
+        map.get(id).by[gname] = { ...(map.get(id).by[gname] || {}), ...row };
+      }
+    }
+    return [...map.values()];
+  };
+  const best = (list, group, label, tie) => {
+    let top = null, tv = 0;
+    for (const p of list) { const g = p.by[group]; if (!g || g[label] == null) continue; const v = num(g[label]) * 1000 + (tie ? num(g[tie]) : 0); if (v > tv) { top = p; tv = v; } }
+    return top;
+  };
+  const pm = (p) => { const v = p.by.__pm ?? null; return v; };
+  const item = (p, val, sub) => (p ? { id: p.id, name: p.name, pos: p.pos, jersey: p.jersey, val: String(val), sub: sub || '' } : null);
+  const rows = [];
+  const both = (label, f) => { const r = teamIds.map((t) => f(players(t))); if (r[0] || r[1]) rows.push({ label, away: r[0], home: r[1] }); };
+  if (L.sport === 'football') {
+    both('Passing Yards', (l) => { const p = best(l, 'passing', 'YDS'); const g = p?.by.passing; return p && num(g.YDS) > 0 ? item(p, g.YDS, [g['C/ATT'], num(g.TD) ? `${g.TD} TD` : '', num(g.INT) ? `${g.INT} INT` : ''].filter(Boolean).join(', ')) : null; });
+    both('Rushing Yards', (l) => { const p = best(l, 'rushing', 'YDS'); const g = p?.by.rushing; return p && g.CAR ? item(p, g.YDS, [`${g.CAR} CAR`, num(g.TD) ? `${g.TD} TD` : ''].filter(Boolean).join(', ')) : null; });
+    both('Receiving Yards', (l) => { const p = best(l, 'receiving', 'YDS'); const g = p?.by.receiving; return p && g.REC ? item(p, g.YDS, [`${g.REC} REC`, num(g.TD) ? `${g.TD} TD` : ''].filter(Boolean).join(', ')) : null; });
+    both('Sacks', (l) => { const p = best(l, 'defensive', 'SACKS'); return p && num(p.by.defensive.SACKS) > 0 ? item(p, p.by.defensive.SACKS, '') : null; });
+    both('Tackles', (l) => { const p = best(l, 'defensive', 'TOT'); const g = p?.by.defensive; return p && num(g.TOT) > 0 ? item(p, g.TOT, `${g.SOLO || 0} SOLO`) : null; });
+  } else if (L.sport === 'basketball') {
+    const plus = (p) => { const v = plusMinus?.[p.id] ?? (p.by[''] ? null : null); const own = Object.values(p.by)[0]?.['+/-']; const x = own != null && own !== '' ? num(own) : v; return x == null ? '' : x > 0 ? `+${x}` : String(x); };
+    const g1 = (p) => Object.values(p.by)[0] || {};
+    const take = (l, label, tie) => { let top = null, tv = -1; for (const p of l) { const v = num(g1(p)[label]) * 1000 + (tie ? num(g1(p)[tie]) : 0); if (v > tv) { top = p; tv = v; } } return top; };
+    const fg = (v) => String(v ?? '').replace('-', '/');
+    both('Points', (l) => { const p = take(l, 'PTS'); return p ? item(p, g1(p).PTS, [`${fg(g1(p).FG)} FG`, g1(p).FT && g1(p).FT !== '0-0' ? `${fg(g1(p).FT)} FT` : '', plus(p)].filter(Boolean).join(', ')) : null; });
+    both('Rebounds', (l) => { const p = take(l, 'REB'); return p ? item(p, g1(p).REB, [g1(p).DREB != null ? `${g1(p).DREB} DREB, ${g1(p).OREB} OREB` : '', plus(p)].filter(Boolean).join(', ')) : null; });
+    both('Assists', (l) => { const p = take(l, 'AST'); return p ? item(p, g1(p).AST, [`${g1(p).TO ?? 0} TO`, g1(p).MIN ? `${g1(p).MIN} MIN` : '', plus(p)].filter(Boolean).join(', ')) : null; });
+  } else if (L.sport === 'baseball') {
+    const bat = (p) => p.by.batting || p.by.hitting || Object.values(p.by).find((g) => g.AB != null) || {};
+    const pit = (p) => p.by.pitching || Object.values(p.by).find((g) => g.IP != null) || {};
+    const top = (l, f) => { let t = null, tv = 0; for (const p of l) { const v = f(p); if (v > tv) { t = p; tv = v; } } return t; };
+    both('Hits', (l) => { const p = top(l, (x) => num(bat(x).H) * 100 + num(bat(x).RBI) * 10 + num(bat(x).HR)); return p && num(bat(p).H) > 0 ? item(p, bat(p).H, `${bat(p)['H-AB'] || ''}${num(bat(p).RBI) ? `, ${bat(p).RBI} RBI` : ''}`.replace(/^, /, '')) : null; });
+    both('RBI', (l) => { const p = top(l, (x) => num(bat(x).RBI) * 100 + num(bat(x).HR) * 10 + num(bat(x).H)); return p && num(bat(p).RBI) > 0 ? item(p, bat(p).RBI, `${bat(p)['H-AB'] || ''}${num(bat(p).HR) ? `, ${bat(p).HR} HR` : ''}`.replace(/^, /, '')) : null; });
+    both('Strikeouts', (l) => { const p = top(l, (x) => num(pit(x).K) * 100 + num(pit(x).IP)); return p && pit(p).K != null && num(pit(p).IP) > 0 ? item(p, pit(p).K, `${pit(p).IP} IP, ${pit(p).ER ?? 0} ER`) : null; });
+  } else if (L.sport === 'soccer') {
+    const rosters = (data.rosters || []);
+    const stat = (r, name) => { const s = (r.stats || []).find((x) => x.name === name); return s ? num(s.value ?? s.displayValue) : 0; };
+    const has = (r, name) => (r.stats || []).some((x) => x.name === name);
+    const mine = (tid) => ((rosters.find((x) => String(x.team?.id) === tid)?.roster) || []).filter((r) => r.athlete).map((r) => ({ r, id: String(r.athlete.id), name: initialName(cleanText(r.athlete.displayName || r.athlete.shortName || '')), pos: r.position?.abbreviation || '', jersey: r.jersey != null ? String(r.jersey) : '' }));
+    const topBy = (l, f) => { let t = null, tv = 0; for (const x of l) { const v = f(x.r); if (v > tv) { t = x; tv = v; } } return t ? { x: t, v: tv } : null; };
+    const cat = (label, f, sub) => { const out = teamIds.map((t) => { const b = topBy(mine(t), f); return b ? item(b.x, b.v, sub(b.x.r)) : null; }); if (out[0] || out[1]) rows.push({ label, away: out[0], home: out[1] }); };
+    cat('Total Shots', (r) => stat(r, 'totalShots'), (r) => `${stat(r, 'shotsOnTarget')} SOG${stat(r, 'totalGoals') ? `, ${stat(r, 'totalGoals')} G` : ''}`);
+    cat('Accurate Passes', (r) => stat(r, 'accuratePasses'), (r) => (has(r, 'totalPasses') ? `${stat(r, 'totalPasses')} PASS` : ''));
+    cat('Defensive Interventions', (r) => stat(r, 'interceptions') + stat(r, 'effectiveTackles') + stat(r, 'effectiveClearance') + stat(r, 'blockedShots'), (r) => [stat(r, 'effectiveTackles') ? `${stat(r, 'effectiveTackles')} TKL` : '', stat(r, 'interceptions') ? `${stat(r, 'interceptions')} INT` : '', stat(r, 'effectiveClearance') ? `${stat(r, 'effectiveClearance')} CLR` : ''].filter(Boolean).join(', '));
+    cat('Saves', (r) => stat(r, 'saves'), (r) => `${stat(r, 'shotsFaced') || stat(r, 'saves') + stat(r, 'goalsConceded')} SOGA`);
+  } else if (L.sport === 'hockey') {
+    const winner = num(game.away.score) > num(game.home.score) ? teamIds[0] : teamIds[1];
+    const cand = [];
+    for (const t of teamIds) for (const p of players(t)) {
+      const sk = p.by.forwards || p.by.defenses || p.by.skaters;
+      const gk = p.by.goalies;
+      if (gk && num(gk.SA) > 0) {
+        const sv = num(gk.SV) || num(gk.SA) - num(gk.GA);
+        cand.push({ p, score: sv * 0.1 - num(gk.GA) * 0.9 + (t === winner ? 1.5 : 0) + (num(gk.GA) === 0 ? 1 : 0), line: `${sv} Saves, ${gk['SV%'] != null && gk['SV%'] !== '' ? String(gk['SV%']).replace(/^0\./, '.') : (sv / num(gk.SA)).toFixed(3).replace(/^0/, '')} SV%`, tid: t });
+      } else if (sk) {
+        const g = num(sk.G), a = num(sk.A);
+        if (g + a > 0 || num(sk.SOG) >= 5) cand.push({ p, score: g * 2 + a + num(sk.SOG) * 0.1 + (t === winner ? 0.05 : 0), line: `${g} ${g === 1 ? 'Goal' : 'Goals'}, ${a} ${a === 1 ? 'Assist' : 'Assists'}`, tid: t });
+      }
+    }
+    cand.sort((x, y) => y.score - x.score);
+    const stars = cand.slice(0, 3).map((c, i) => ({ ...item(c.p, '', c.line), star: i + 1, tid: c.tid }));
+    return stars.length ? { stars } : null;
+  }
+  return rows.length ? { rows } : null;
 }
 
 /* ---------- headlines, written from final scores by template (no AI yet) ---------- */

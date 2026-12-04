@@ -2,7 +2,7 @@ import { FEEDBACK_EMAIL, APP_VERSION } from './config.js';
 import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disableAlerts, syncAlerts, testAlert } from './alerts.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEAGUES, LEAGUE } from './data/leagues.js';
-import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK } from './data/espn.js';
+import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
@@ -2776,6 +2776,48 @@ function BoxScore({ box, game, sport }) {
   );
 }
 
+// A finished game's top performers, face to face: one stat per row, each team's best on its own side. Hockey: three stars.
+function GameLeaders({ leaders, game, onBox }) {
+  const covered = useCovered(game.lg);
+  const who = (it, team, right) => {
+    if (!it) return <div className={'glp none' + (right ? ' r' : '')}><span className="glv">-</span><span className="gln">None</span></div>;
+    const open = it.id && isCovered(covered, team.id) ? () => go(`player/${game.lg}/${it.id}`) : null;
+    const chip = <PlayerChip p={{ jersey: it.jersey, pos: it.pos, color: liveColor(team) }} />;
+    return (
+      <div className={'glp' + (right ? ' r' : '')}>
+        {open ? <button className="glwho" onClick={open}>{chip}<span className="glv">{it.val}</span></button> : <span className="glwho">{chip}<span className="glv">{it.val}</span></span>}
+        <span className="gln">{it.name}{it.pos ? <small>{'\u00a0'}{it.pos}</small> : null}</span>
+        {it.sub ? <span className="gls">{it.sub}</span> : null}
+      </div>
+    );
+  };
+  return (
+    <section className="sec">
+      <H2>{leaders.stars ? 'Stars of the Game' : 'Game Leaders'}</H2>
+      <div className="card pad gl">
+        {leaders.stars ? leaders.stars.map((it) => {
+          const team = it.tid === String(game.away.id) ? game.away : game.home;
+          const open = it.id && isCovered(covered, team.id) ? () => go(`player/${game.lg}/${it.id}`) : null;
+          const body = <><PlayerChip p={{ jersey: it.jersey, pos: it.pos, color: liveColor(team) }} /><span className="glst"><span className="stars" aria-label={`${it.star} star${it.star > 1 ? 's' : ''}`}>{'\u2605'.repeat(it.star)}</span><span className="gln">{it.name}<small>{'\u00a0'}{it.pos} {'\u00b7'} {team.abbr}</small></span><span className="gls">{it.sub}</span></span></>;
+          return open ? <button key={it.id} className="glstar" onClick={open}>{body}</button> : <div key={it.id} className="glstar">{body}</div>;
+        }) : (
+          <>
+            <div className="glhead"><span><Blob team={game.away} size={26} radius={8} /> {game.away.abbr}</span><span>{game.home.abbr} <Blob team={game.home} size={26} radius={8} /></span></div>
+            {leaders.rows.map((r) => (
+              <div className="glrow" key={r.label}>
+                {who(r.away, game.away, false)}
+                <span className="gll">{r.label}</span>
+                {who(r.home, game.home, true)}
+              </div>
+            ))}
+          </>
+        )}
+        {onBox ? <button className="gllink" onClick={onBox}>Full Box Score</button> : null}
+      </div>
+    </section>
+  );
+}
+
 // Replay: a finished game played back as if live, one play at a time, so every live view and animation can be watched.
 const REPLAY_SPORTS = new Set(['football', 'basketball', 'hockey']);
 function ReplayPage({ lg, id, start = 0 }) {
@@ -2986,6 +3028,7 @@ function GamePage({ lg, id, feed, replayBar }) {
                     </div>
                   </section>
                 ) : null}
+                {g.state === 'final' && d.leaders ? <GameLeaders leaders={d.leaders} game={g} onBox={d.box.length ? () => { setTab('box'); window.scrollTo(0, 0); } : null} /> : null}
               </div>
             ) : null}
             {tab === 'drives' ? <div className="gtab solo"><Drives drives={d.drives} game={g} /></div> : null}
