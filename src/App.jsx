@@ -381,11 +381,15 @@ function Scores() {
             ) : null}
             <TourneyBar games={[...mine, ...today]} style={{ marginTop: 14 }} />
             {leagues.map((l) => {
+              const cupT = l.id === 'nba' ? liveTourneys('nba').find((t) => t.id === 'nbacup') : null; // the NBA Cup's BracketZone link sits in the NBA header
               const all = today.filter((g) => g.lg === l.id && !isFavGame(g, favSet));
               return (
                 <div className="card" key={l.id} style={{ marginTop: 14 }}>
                   <div className="lghead" style={{ cursor: 'default' }}><b style={{ color: l.color }}>{l.name}</b>
-                    <button className="link" onClick={() => setLg(l.id)}>See all{all.length > 4 ? ` ${all.length}` : ''} ›</button></div>
+                    <span className="lgacts">
+                      {cupT && l.id === 'nba' ? <button className="link" onClick={() => go(bracketHref(cupT))}><Trophy size={12} /> Cup</button> : null}
+                      <button className="link" onClick={() => setLg(l.id)}>See all{all.length > 4 ? ` ${all.length}` : ''} ›</button>
+                    </span></div>
                   {topOf(all, favSet, 4).map((g) => <GameRow key={g.id} g={g} showLg={false} />)}
                 </div>
               );

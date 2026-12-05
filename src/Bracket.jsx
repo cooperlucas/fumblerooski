@@ -22,7 +22,7 @@ export const leagueTourneys = (lg) => TOURNEYS.filter((t) => t.lg === lg && (tou
 export function TourneyBar({ games, style }) {
   const ts = useMemo(() => {
     const m = new Map();
-    for (const g of games || []) { const t = tourneyFor(g); if (t && !m.has(t.id) && thisSeason(t, g)) m.set(t.id, t); }
+    for (const g of games || []) { const t = tourneyFor(g); if (t && t.id !== 'nbacup' && !m.has(t.id) && thisSeason(t, g)) m.set(t.id, t); } // (the NBA Cup's link lives in the NBA header on Scores)
     return [...m.values()];
   }, [games]);
   if (!ts.length) return null;

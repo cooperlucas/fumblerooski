@@ -1009,3 +1009,7 @@ button.pick.date { cursor: pointer; }
 .glst { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .glst .stars { font-size: 12px; letter-spacing: 1px; color: var(--yellow); }
 .gllink { display: block; width: 100%; padding: 14px 0 10px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--yellow); }
+/* Header actions on a Scores league card: e.g. the NBA Cup's bracket link beside See all. */
+.lghead .lgacts { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.lghead .lgacts .link { margin-left: 0; display: inline-flex; align-items: center; gap: 4px; }
+.lghead .lgacts .trophy { vertical-align: -2px; }
