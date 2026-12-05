@@ -252,11 +252,8 @@ export function Problem({ error, retry }) {
   );
 }
 export const Empty = ({ children }) => <div className="note">{children}</div>;
-// Only while something is live, and small: a quiet sign the scores are moving on their own.
-export function Stamp({ at, live }) {
-  if (!at || !live) return null;
-  return <p className="stamp tiny"><span className="dot" aria-hidden="true" />Live · updates on its own</p>;
-}
+// (The "Live · updates on its own" note was removed; kept as a no-op so screens that render it need no changes.)
+export const Stamp = () => null;
 
 /* ---------- chrome ---------- */
 const SearchIcon = () => (
