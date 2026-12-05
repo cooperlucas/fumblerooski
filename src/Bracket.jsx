@@ -19,10 +19,19 @@ const yearLabel = (t, y) => (t.lg === 'nba' || t.lg === 'nhl' ? `${y - 1}-${Stri
 export const leagueTourneys = (lg) => TOURNEYS.filter((t) => t.lg === lg && (tourneyInSeason(t) || FIRST_YEAR[t.id]));
 
 // The way in from a list of games or a game page: one slim bar per tournament in view.
+// Small trophy links for the tournaments in a set of games, for a card header (beside See all / Schedule).
+export function BracketLinks({ games }) {
+  const ts = useMemo(() => {
+    const m = new Map();
+    for (const g of games || []) { const t = tourneyFor(g); if (t && !m.has(t.id) && thisSeason(t, g)) m.set(t.id, t); }
+    return [...m.values()];
+  }, [games]);
+  return ts.map((t) => <button key={t.id} className="link" aria-label={t.name + ' BracketZone'} onClick={() => go(bracketHref(t))}><Trophy size={12} /> {t.short}</button>);
+}
 export function TourneyBar({ games, style }) {
   const ts = useMemo(() => {
     const m = new Map();
-    for (const g of games || []) { const t = tourneyFor(g); if (t && t.id !== 'nbacup' && !m.has(t.id) && thisSeason(t, g)) m.set(t.id, t); } // (the NBA Cup's link lives in the NBA header on Scores)
+    for (const g of games || []) { const t = tourneyFor(g); if (t && !m.has(t.id) && thisSeason(t, g)) m.set(t.id, t); }
     return [...m.values()];
   }, [games]);
   if (!ts.length) return null;

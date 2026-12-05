@@ -1013,3 +1013,5 @@ button.pick.date { cursor: pointer; }
 .lghead .lgacts { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .lghead .lgacts .link { margin-left: 0; display: inline-flex; align-items: center; gap: 4px; }
 .lghead .lgacts .trophy { vertical-align: -2px; }
+.sechead .lgacts { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.sechead .lgacts .link { margin-left: 0; display: inline-flex; align-items: center; gap: 4px; }

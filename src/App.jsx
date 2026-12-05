@@ -6,7 +6,7 @@ import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
-import { BracketPage, TourneyBar, GameBracketLink, liveTourneys, leagueTourneys, Trophy, bracketHref } from './Bracket.jsx';
+import { BracketPage, TourneyBar, BracketLinks, GameBracketLink, liveTourneys, leagueTourneys, Trophy, bracketHref } from './Bracket.jsx';
 import { TOURNEYS as TOURNEYS_ALL } from './data/bracket.js';
 import { go, swap, useRoute, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine } from './ui.jsx';
 
@@ -379,15 +379,13 @@ function Scores() {
                 {mine.map((g) => <GameRow key={g.lg + g.id} g={g} />)}
               </div>
             ) : null}
-            <TourneyBar games={[...mine, ...today]} style={{ marginTop: 14 }} />
             {leagues.map((l) => {
-              const cupT = l.id === 'nba' ? liveTourneys('nba').find((t) => t.id === 'nbacup') : null; // the NBA Cup's BracketZone link sits in the NBA header
               const all = today.filter((g) => g.lg === l.id && !isFavGame(g, favSet));
               return (
                 <div className="card" key={l.id} style={{ marginTop: 14 }}>
                   <div className="lghead" style={{ cursor: 'default' }}><b style={{ color: l.color }}>{l.name}</b>
                     <span className="lgacts">
-                      {cupT && l.id === 'nba' ? <button className="link" onClick={() => go(bracketHref(cupT))}><Trophy size={12} /> Cup</button> : null}
+                      <BracketLinks games={today.filter((g) => g.lg === l.id)} />
                       <button className="link" onClick={() => setLg(l.id)}>See all{all.length > 4 ? ` ${all.length}` : ''} ›</button>
                     </span></div>
                   {topOf(all, favSet, 4).map((g) => <GameRow key={g.id} g={g} showLg={false} />)}
@@ -400,7 +398,7 @@ function Scores() {
         <>
           <div className="sechead" style={{ marginTop: 14 }}>
             <H2>{LEAGUE[pickL].name}</H2>
-            <button className="link" onClick={() => { gfHandoff[pickL] = { fid: gf.fid, sub: sub || '' }; go(`league/${pickL}`); }}>Schedule ›</button>
+            <span className="lgacts"><BracketLinks games={gf.apply(sb.data.games)} /><button className="link" onClick={() => { gfHandoff[pickL] = { fid: gf.fid, sub: sub || '' }; go(`league/${pickL}`); }}>Schedule ›</button></span>
           </div>
           {sb.data.weeks && sb.data.current.week || gf.el ? (
             <div className="wkrow">
@@ -409,7 +407,6 @@ function Scores() {
             </div>
           ) : null}
           {baseDay && !sb.data.weeks && baseDay !== todayKey ? <p className="stamp" style={{ textAlign: 'left', margin: '0 0 8px' }}>{baseDay < todayKey ? 'Last played' : 'Next up'}: {dateOf(baseDay).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}</p> : null}
-          <TourneyBar games={gf.apply(sb.data.games)} style={{ margin: '0 0 4px' }} />
           {gf.apply(sb.data.games).length ? <Board games={gf.apply(sb.data.games)} pick="all" favSet={favSet} /> : gf.on && sb.data.games.length ? <Empty>No {gf.label} games on this slate.</Empty> : <Empty>No {sub ? DIVISIONS.cfb.find((d) => d.id === sub).label : LEAGUE[pickL].short} games right now. Pick dates or weeks on its <button className="link" onClick={() => go(`league/${pickL}`)}>league page</button>.</Empty>}
           {nextDay && sbNext.data?.games?.length ? (
             <>
