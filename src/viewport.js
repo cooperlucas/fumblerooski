@@ -30,12 +30,20 @@ if (typeof document !== 'undefined') {
 // app or closing a picker), carry the bar down to the bottom of what's actually visible, every frame it's off, until it settles.
 if (typeof document !== 'undefined' && vv) {
   let raf = 0;
+  const standalone = !!(navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches);
   const pin = () => {
     raf = 0;
     const dock = document.querySelector('.dock');
     if (!dock) return;
     const off = typing() || vv.scale > 1.01 ? 0 : Math.round(vv.offsetTop + vv.height - window.innerHeight);
-    const d = off > 1 && off < 800 ? off : 0;
+    let d = off > 1 && off < 800 ? off : 0;
+    // iOS can also leave the layout itself short (innerHeight stuck well under the screen) while the visual viewport reports nothing wrong.
+    // A home-screen app on a phone fills the whole screen (translucent status bar), so a big shortfall is the glitch: carry the bar to the screen bottom.
+    if (!d && !typing() && vv.scale <= 1.01 && standalone && window.innerWidth < 700) {
+      const sh = window.innerWidth > window.innerHeight ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+      const gap = Math.round(sh - window.innerHeight);
+      if (gap > 80 && gap < 800) d = gap;
+    }
     dock.style.transform = d ? `translateY(${d}px)` : '';
   };
   const queue = () => { if (!raf) raf = requestAnimationFrame(pin); };
@@ -43,5 +51,6 @@ if (typeof document !== 'undefined' && vv) {
   // Coming back to the app (from a Live Activity, another app, the lock screen) is another time iOS can come back shifted.
   const back = () => { settle(); queue(); setTimeout(queue, 300); };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') back(); });
+  setInterval(() => { if (document.visibilityState === 'visible') queue(); }, 1000); // cheap catch-all for glitches that fire no event
   window.addEventListener('pageshow', back); window.addEventListener('focus', back); window.addEventListener('orientationchange', back);
 }
