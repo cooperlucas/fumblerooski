@@ -69,8 +69,12 @@ export const TOURNEYS = [
     roundOf: (n) => (/wild card/i.test(n) ? 0 : /divisional/i.test(n) ? 1 : /super bowl/i.test(n) ? 3 : /championship/i.test(n) ? 2 : -1) },
   { id: 'nba', lg: 'nba', name: 'NBA Playoffs', short: 'NBA', fetch: 'pro', on: [[4, 15], [6, 25]], seeded: ['East', 'West'],
     names: ['First Round', 'Conf. Semifinals', 'Conf. Finals', 'NBA Finals'],
-    match: /1st round|first round|semifinal|conf.*final|(east|west)(ern)? (conference )?finals?|nba finals/i, rounds: ['First Round', 'Conf. Semifinals', 'Conf. Finals', 'NBA Finals'], slots: [8, 4, 2, 1],
+    match: /^(?!.*(\bcup\b|in-season))(1st round|first round|semifinal|conf.*final|(east|west)(ern)? (conference )?finals?|nba finals)/i, rounds: ['First Round', 'Conf. Semifinals', 'Conf. Finals', 'NBA Finals'], slots: [8, 4, 2, 1],
     roundOf: (n) => (/1st round|first round/i.test(n) ? 0 : /semifinal/i.test(n) ? 1 : /nba finals/i.test(n) ? 3 : /final/i.test(n) ? 2 : -1) },
+  // The NBA Cup's knockout rounds (December). Its games are regular-season games, picked out by their notes. Shown in its window below,
+  // and as a past season the rest of the year. To change how long it is the default, change `on`.
+  post('nbacup', 'nba', 'NBA Cup', 'Cup', /nba (cup|in-season tournament)/i, { on: [[12, 1], [12, 31]], span: { from: [12, 1], to: [12, 28], shift: -1, anyType: true, conf: true },
+    pick: (n) => /nba (cup|in-season tournament)/i.test(n) && /quarter|semi|champ/i.test(n), slots: [0, 0, 0, 0, 4, 2, 1] }),
   { id: 'nhl', lg: 'nhl', name: 'Stanley Cup Playoffs', short: 'NHL', fetch: 'pro', on: [[4, 15], [6, 25]], seeded: ['East', 'West'],
     names: ['Qualifying Round', 'First Round', 'Second Round', 'Conf. Finals', 'Stanley Cup Final'],
     match: /1st round|2nd round|first round|second round|conf.*final|(east|west)(ern)? (conference )?final|stanley cup final/i, rounds: ['First Round', 'Second Round', 'Conf. Finals', 'Stanley Cup Final'], slots: [8, 4, 2, 1],
@@ -235,7 +239,7 @@ function finish(t, series, names) {
 
 /* ---------- Past seasons ---------- */
 // The first season ESPN has each tournament's games for.
-export const FIRST_YEAR = { cfp: 2014, fcs: 2008, d2: 2011, d3: 2011, mls: 2003, nfl: 2002, nba: 2002, nhl: 2003, mlb: 2002, mm: 2002, wmm: 2002, nit: 2004, wbit: 2024, crown: 2025, cbi: 2008, cit: 2009, wnit: 2003, wbi: 2010 };
+export const FIRST_YEAR = { cfp: 2014, fcs: 2008, d2: 2011, d3: 2011, mls: 2003, nfl: 2002, nba: 2002, nbacup: 2024, nhl: 2003, mlb: 2002, mm: 2002, wmm: 2002, nit: 2004, wbit: 2024, crown: 2025, cbi: 2008, cit: 2009, wnit: 2003, wbi: 2010 };
 // Tournaments that have stopped: their last season.
 export const LAST_YEAR = { cit: 2019, wbi: 2023 };
 // The four-team CFP's semifinals were bowl games, and ESPN's notes only give the bowl's name.

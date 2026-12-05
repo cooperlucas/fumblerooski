@@ -541,14 +541,16 @@ async function madnessBracket(t, season, past) {
   const ymd = (x) => `${x.getUTCFullYear()}${String(x.getUTCMonth() + 1).padStart(2, '0')}${String(x.getUTCDate()).padStart(2, '0')}`;
   const today = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   const days = [];
-  for (let x = new Date(Date.UTC(season, 2, 10)); x <= new Date(Date.UTC(season, 3, 10)); x = new Date(x.getTime() + 864e5)) { const d = ymd(x); if (d <= today) days.push(d); }
+  const sp = t.span; // a tournament that isn't March's: its own stretch of days, and whether its games are regular-season ones (the NBA Cup)
+  const [fm, fd] = sp ? sp.from : [3, 10], [tm, td] = sp ? sp.to : [4, 10], y0 = season + (sp?.shift || 0);
+  for (let x = new Date(Date.UTC(y0, fm - 1, fd)); x <= new Date(Date.UTC(y0, tm - 1, td)); x = new Date(x.getTime() + 864e5)) { const d = ymd(x); if (d <= today) days.push(d); }
   const L = LEAGUE[t.lg];
   const read = async (d) => {
-    const k = `${t.lg}:${d}`, hit = madDays.get(k);
+    const k = `${t.lg}:${sp ? t.id + ':' : ''}${d}`, hit = madDays.get(k);
     const settled = d < today && hit && hit.games.every((g) => g.state !== 'live');
     if (hit && (settled || Date.now() - hit.at < 20000)) return hit.games;
     const data = await get(url(SITE, t.lg, '/scoreboard', { ...(L.params || {}), dates: d }));
-    const games = (data.events || []).filter((e) => Number(e.season?.type) === 3).map((e) => normEvent(e, t.lg)).filter((g) => g.id && !g.ghost);
+    const games = (data.events || []).filter((e) => sp?.anyType || Number(e.season?.type) === 3).map((e) => normEvent(e, t.lg)).filter((g) => g.id && !g.ghost);
     madDays.set(k, { at: Date.now(), games });
     return games;
   };
@@ -584,6 +586,17 @@ async function madnessBracket(t, season, past) {
       const seq = [1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15];
       for (const r of regs) for (const sd of seq) for (const [abbr, n] of seedOf) if (n === sd && groups[abbr] === r) order.push(abbr);
     }
+  }
+  // The NBA Cup's quarterfinals are inside each conference (East side, then West), so the semifinals pair up right.
+  if (t.span?.conf) {
+    try {
+      const st = await get(url(V2, t.lg, '/standings', { season: String(season) }));
+      const conf = {};
+      for (const c of st.children || []) { const k = /east/i.test(c.name || '') ? 0 : /west/i.test(c.name || '') ? 1 : -1; for (const e of c.standings?.entries || []) if (k >= 0 && e.team?.abbreviation) conf[e.team.abbreviation] = k; }
+      const first = kr.games.filter((g) => g.note === kr.t.rounds[0]).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const ord = [0, 1].flatMap((k) => first.filter((g) => conf[g.away.abbr] === k || conf[g.home.abbr] === k).map((g) => g.away.abbr));
+      if (first.length && ord.length === first.length) order = ord;
+    } catch { /* by date */ }
   }
   return buildBracket(kr.t, kr.games, { groups, order });
 }
