@@ -398,7 +398,7 @@ function Scores() {
         <>
           <div className="sechead" style={{ marginTop: 14 }}>
             <H2>{LEAGUE[pickL].name}</H2>
-            <span className="lgacts"><BracketLinks games={gf.apply(sb.data.games)} /><button className="link" onClick={() => { gfHandoff[pickL] = { fid: gf.fid, sub: sub || '' }; go(`league/${pickL}`); }}>Schedule ›</button></span>
+            <button className="link" onClick={() => { gfHandoff[pickL] = { fid: gf.fid, sub: sub || '' }; go(`league/${pickL}`); }}>Schedule ›</button>
           </div>
           {sb.data.weeks && sb.data.current.week || gf.el ? (
             <div className="wkrow">
@@ -407,6 +407,7 @@ function Scores() {
             </div>
           ) : null}
           {baseDay && !sb.data.weeks && baseDay !== todayKey ? <p className="stamp" style={{ textAlign: 'left', margin: '0 0 8px' }}>{baseDay < todayKey ? 'Last played' : 'Next up'}: {dateOf(baseDay).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}</p> : null}
+          <TourneyBar games={gf.apply(sb.data.games)} style={{ margin: '0 0 4px' }} />
           {gf.apply(sb.data.games).length ? <Board games={gf.apply(sb.data.games)} pick="all" favSet={favSet} /> : gf.on && sb.data.games.length ? <Empty>No {gf.label} games on this slate.</Empty> : <Empty>No {sub ? DIVISIONS.cfb.find((d) => d.id === sub).label : LEAGUE[pickL].short} games right now. Pick dates or weeks on its <button className="link" onClick={() => go(`league/${pickL}`)}>league page</button>.</Empty>}
           {nextDay && sbNext.data?.games?.length ? (
             <>
