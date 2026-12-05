@@ -3607,13 +3607,6 @@ function About() {
           ))}</div> : null}
         </div>
       </section>
-      <section className="sec">
-        <H2>Demo Mode</H2>
-        <div className="card pad">
-          <p className="prose">Demo mode swaps in made-up games so you can click around without the live feed.</p>
-          {demoLocked ? <p className="prose">This preview only runs on demo data.</p> : <button className="btn" style={{ marginTop: 12 }} onClick={() => setDemo(!isDemo())}>{isDemo() ? 'Turn demo mode off' : 'Turn demo mode on'}</button>}
-        </div>
-      </section>
       {FEEDBACK_EMAIL ? <p className="stamp"><a className="plink" href={feedbackHref()}>Send feedback</a></p> : null}
       <p className="stamp">Fumblerooski {APP_VERSION}</p>
     </>

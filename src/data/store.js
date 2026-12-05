@@ -17,9 +17,9 @@ const ls = {
 export const demoLocked = import.meta.env?.VITE_FORCE_DEMO === '1';
 export const isDemo = () => {
   if (demoLocked) return true;
-  try { if (new URLSearchParams(location.search).get('demo') === '1') return true; } catch { /* no location */ }
-  return ls.get('fr.demo', false) === true;
+  return false; // demo mode is only for locked preview builds; the app itself always reads live scores
 };
+try { ls.set('fr.demo', false); } catch { /* storage unavailable */ } // clear the old switch for anyone who had turned it on
 export function setDemo(on) {
   ls.set('fr.demo', !!on);
   const u = new URL(location.href); u.searchParams.delete('demo'); // a ?demo=1 link would otherwise keep demo on

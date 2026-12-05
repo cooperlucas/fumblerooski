@@ -247,7 +247,6 @@ export function Problem({ error, retry }) {
       <p>{offline ? 'Reconnect and the scores will come right back.' : (error?.message || 'The scores feed did not answer.')}</p>
       <div className="row">
         {retry ? <button className="btn on" onClick={retry}>Try again</button> : null}
-        {!isDemo() ? <button className="btn" onClick={() => setDemo(true)}>See it with demo data</button> : null}
       </div>
     </div>
   );
