@@ -2789,7 +2789,7 @@ function GameLeaders({ leaders, game, onBox }) {
       <div className={'glp' + (right ? ' r' : '')}>
         {open ? <button className="glwho" onClick={open}>{chip}<span className="glv">{it.val}</span></button> : <span className="glwho">{chip}<span className="glv">{it.val}</span></span>}
         <span className="gln">{it.name}{it.pos ? <small>{'\u00a0'}{it.pos}</small> : null}</span>
-        {it.sub ? <span className="gls">{String(it.sub).replace(/, /g, ' \u2022 ')}</span> : null}
+        {it.sub ? <span className="gls">{String(it.sub).replace(/, /g, ' \u00b7 ')}</span> : null}
       </div>
     );
   };
@@ -2800,7 +2800,7 @@ function GameLeaders({ leaders, game, onBox }) {
         {leaders.stars ? leaders.stars.map((it) => {
           const team = it.tid === String(game.away.id) ? game.away : game.home;
           const open = it.id && isCovered(covered, team.id) ? () => go(`player/${game.lg}/${it.id}`) : null;
-          const body = <><PlayerChip p={{ jersey: it.jersey, pos: it.pos, color: liveColor(team) }} /><span className="glst"><span className="stars" aria-label={`${it.star} star${it.star > 1 ? 's' : ''}`}>{'\u2605'.repeat(it.star)}</span><span className="gln">{it.name}<small>{'\u00a0'}{it.pos} {'\u00b7'} {team.abbr}</small></span><span className="gls">{String(it.sub || '').replace(/, /g, ' \u2022 ')}</span></span></>;
+          const body = <><PlayerChip p={{ jersey: it.jersey, pos: it.pos, color: liveColor(team) }} /><span className="glst"><span className="stars" aria-label={`${it.star} star${it.star > 1 ? 's' : ''}`}>{'\u2605'.repeat(it.star)}</span><span className="gln">{it.name}<small>{'\u00a0'}{it.pos} {'\u00b7'} {team.abbr}</small></span><span className="gls">{String(it.sub || '').replace(/, /g, ' \u00b7 ')}</span></span></>;
           return open ? <button key={it.id} className="glstar" onClick={open}>{body}</button> : <div key={it.id} className="glstar">{body}</div>;
         }) : (
           <>
