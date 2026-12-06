@@ -754,7 +754,10 @@ function LeaguePage({ lg, focus, start, startDay, startTourney }) {
               </div>
             ) : null}
             {view.id === 'cup' ? <CupGroups cup={cup} lg={lg} focus={focus} /> : null}
-            {shown.map((gr, i) => (
+            {shown.map((gr0, i) => {
+              // Games back means nothing before a conference game has been played (every team 0-0 in conference).
+              const gr = gr0.gb && gr0.rows.length && gr0.rows.every((r) => /^0-0(-0)?$/.test(String(r.col2 || '').trim())) ? { ...gr0, gb: false } : gr0;
+              return (
               <div className={'card' + (gr.rows.some((r) => /^\d+-\d+-\d+/.test(r.overall || '')) ? ' rec3' : '') + (gr.gb && gr.strk ? ' cols4' : '')} key={view.id + gr.name + i}>
                 <div className="shead"><span className="nm">{gr.name}</span><span className="vh" style={{ textAlign: 'right' }}>REC</span>{gr.gb ? <span className="gbh">GB</span> : null}<span className="c2h">{gr.col2Label}</span>{gr.strk ? <span className="skh">STRK</span> : null}</div>
                 {(gr.subs || [{ name: null, rows: gr.rows }]).map((sub) => (
@@ -769,7 +772,7 @@ function LeaguePage({ lg, focus, start, startDay, startTourney }) {
                   </React.Fragment>
                 ))}
               </div>
-            ))}
+            ); })}
             {mine.length && mine.length < view.groups.length ? <div style={{ textAlign: 'center', marginTop: 14 }}><button className="btn" onClick={() => setAll(true)}>All {L.short} standings</button></div> : null}
             </>);
           })()
