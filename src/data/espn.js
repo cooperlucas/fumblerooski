@@ -642,7 +642,42 @@ export async function getBracket(id, season) {
   const res = await Promise.allSettled(weeks.map(([type, week]) => get(url(SITE, t.lg, '/scoreboard', { ...(LEAGUE[t.lg].params || {}), groups: t.group, seasontype: String(type), week: String(week), limit: '300', ...(season ? { dates: String(season) } : {}) }))));
   if (res.every((r) => r.status === 'rejected')) throw res[0].reason;
   const games = res.flatMap((r) => (r.status === 'fulfilled' ? r.value.events || [] : [])).map((e) => normEvent(e, t.lg)).filter((g) => g.id && !g.ghost);
-  return buildBracket(t, games);
+  const out = buildBracket(t, games);
+  if (t.id === 'cfp' && !season) { try { await fillCfp(out); } catch { /* the empty bracket still shows */ } }
+  return out;
+}
+
+// The CFP field is announced before ESPN names the teams in its first-round games: until it does, fill the bracket from the committee's
+// seedings (straight 1-12, byes for 1-4, no reseeding). Real teams in ESPN's games take over by themselves.
+async function fillCfp(b) {
+  const r1 = b.rounds[0]?.games || [];
+  if (r1.length !== 4 || b.rounds.length !== 4 || r1.some((g) => Number(g.away.id) > 0 || Number(g.home.id) > 0)) return;
+  const poll = (await getRankings('cfb')).polls.find((p) => /playoff|cfp/i.test(p.name + p.full + p.type));
+  const top = (poll?.ranks || []).filter((r) => r.rank >= 1 && r.rank <= 12);
+  if (top.length < 12 || new Set(top.map((r) => r.rank)).size < 12) return;
+  const by = new Map(top.map((r) => [r.rank, { ...r.team, score: '0', record: r.record || '', winner: false, rank: r.rank, seed: r.rank, lines: [] }]));
+  const tm = (n) => ({ ...by.get(n) });
+  const R1 = [[8, 9], [5, 12], [7, 10], [6, 11]]; // each feeds the quarterfinal below it: 1, 4, 2, 3
+  const QF = [1, 4, 2, 3];
+  const r1g = [...r1].sort((x, y) => String(x.date).localeCompare(String(y.date)));
+  const qf = [...b.rounds[1].games].sort((x, y) => String(x.date).localeCompare(String(y.date)));
+  const sf = b.rounds[2].games, fin = b.rounds[3].games;
+  const link = (from, sd, to) => { to.from[sd] = from.id; from.next = { id: to.id, side: sd }; };
+  r1g.forEach((g, i) => {
+    g.away = tm(R1[i][0]); g.home = tm(R1[i][1]);
+    g.tbd = true; g.dayTbd = true; g.statusText = 'Dec 18-19';
+  });
+  qf.forEach((g, i) => {
+    g.away = tm(QF[i]); g.bye = { away: true, home: false };
+    g.tbd = true; g.dayTbd = true;
+    link(r1g[i], 'home', g);
+  });
+  sf.forEach((g, i) => { link(qf[i * 2], 'away', g); link(qf[i * 2 + 1], 'home', g); });
+  if (fin[0] && sf.length === 2) { link(sf[0], 'away', fin[0]); link(sf[1], 'home', fin[0]); }
+  b.rounds[0].games = r1g; b.rounds[1].games = qf;
+  const teams = new Map();
+  for (const r of b.rounds) for (const g of r.games) for (const x of [g.away, g.home]) if (Number(x.id) > 0 && !teams.has(x.id)) teams.set(x.id, { team: x, round: r.i, out: false, game: g.id });
+  b.teams = [...teams.values()].sort((x, y) => String(x.team.name).localeCompare(String(y.team.name)));
 }
 
 // One team's games from its schedule, shaped like scoreboard games. For pinned small-college teams (D-II, D-III, FCS)

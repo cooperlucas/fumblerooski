@@ -329,6 +329,7 @@ function Match({ g, adv, multi, x, y, w, label, on, follow, champ }) {
   const lab = g.state === 'live' ? (g.series ? `G${nextNo} · ` : '') + shortStatus(statusLabel(g)) + (liveG ? ` · ${liveG.away.abbr} ${liveG.away.score}-${liveG.home.score} ${liveG.home.abbr}` : '')
     : g.state === 'pre' || g.state === 'off'
       ? (g.series ? `G${nextNo} · ${dayOf(g.date)} · ` + (g.tbd ? '' : fmtTime(g.date))
+        : g.dayTbd ? '' // a matchup filled in before ESPN says which slot (day and time) it plays in
         : multi ? `${new Date(g.date).toLocaleDateString([], { weekday: 'short' })}${g.tbd ? '' : ' ' + fmtTime(g.date)}` // the header has the range
         : g.tbd ? '' : fmtTime(g.date)) // one day: the header has the date
       : '';
