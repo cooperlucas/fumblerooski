@@ -3106,7 +3106,9 @@ export function gameFromSummary(lg, id, data) {
     }
   }
   const started = game.state === 'live' || game.state === 'final';
-  const plays = (data.scoringPlays || []).map((p) => ({
+  // Soccer files its goals under keyEvents (flagged scoringPlay) with no running score: build the scoring list from those.
+  const scoringSrc = (data.scoringPlays || []).length || L.sport !== 'soccer' ? (data.scoringPlays || []) : soccerScoring(data.keyEvents, game);
+  const plays = scoringSrc.map((p) => ({
     text: cleanText(p.text),
     // The feed files a safety that came off a sack and a fumble under "Penalty": call it what it is.
     kind: /\bfor (a )?safety\b|\bsafety\b\s*$/i.test(cleanText(p.text)) && !/touchdown|field goal/i.test(cleanText(p.text)) ? 'Safety' : cleanText(p.type?.text || p.scoringType?.displayName || ''),
@@ -3116,7 +3118,7 @@ export function gameFromSummary(lg, id, data) {
     away: Number(p.awayScore), home: Number(p.homeScore),
   })).filter((p) => p.text);
   // Basketball has no scoring-play list, but its full play-by-play carries the running score.
-  const all = Array.isArray(data.plays) && data.plays.length ? data.plays : (data.scoringPlays || []);
+  const all = Array.isArray(data.plays) && data.plays.length ? data.plays : scoringSrc;
   const timeline = all.map((p) => ({ period: p.period?.number || 0, clock: p.clock?.displayValue || '', away: Number(p.awayScore), home: Number(p.homeScore) }));
   let plusMinus = null;
   if (L.sport === 'basketball' && started) {
@@ -3150,6 +3152,22 @@ export function gameFromSummary(lg, id, data) {
 // feed sends no official ones. Returns { rows: [{ label, away, home }] } or { stars: [...] }, or null.
 // "Patrick Mahomes" -> "P. Mahomes"; one-word names stay.
 const initialName = (n) => { const w = String(n).trim().split(/\s+/); return w.length > 1 && !/^\w\.$/.test(w[0]) ? `${w[0][0]}. ${w.slice(1).join(' ')}` : String(n); };
+// Goals out of a soccer match's key events, shaped like scoringPlays (running score counted, own goals credited to the other side, shootout kicks left out).
+function soccerScoring(events, game) {
+  let a = 0, h = 0;
+  const out = [];
+  for (const e of (events || []).filter((x) => x.scoringPlay && !x.shootout)) {
+    let side = String(e.team?.id) === String(game.away.id) ? 'away' : String(e.team?.id) === String(game.home.id) ? 'home' : null;
+    if (!side) continue;
+    if (/own goal/i.test(e.type?.text || '')) side = side === 'away' ? 'home' : 'away';
+    if (side === 'away') a++; else h++;
+    const who = e.participants?.[0]?.athlete?.displayName, ast = e.participants?.[1]?.athlete?.displayName;
+    const own = /own goal/i.test(e.type?.text || '');
+    const text = who ? `${who}${own ? ' (own goal)' : /penalty/i.test(e.type?.text || '') ? ' (penalty)' : ''}${ast && !own ? `, assist ${ast}` : ''}` : (e.shortText || e.text || 'Goal');
+    out.push({ text, type: { text: 'Goal' }, period: e.period, clock: e.clock, team: { id: side === 'away' ? game.away.id : game.home.id }, awayScore: a, homeScore: h });
+  }
+  return out;
+}
 export function gameLeaders(data, game, lg, plusMinus) {
   const L = LEAGUE[lg];
   if (game.state !== 'final') return null;

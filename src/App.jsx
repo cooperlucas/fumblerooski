@@ -2804,7 +2804,7 @@ function GameLeaders({ leaders, game, onBox }) {
           return open ? <button key={it.id} className="glstar" onClick={open}>{body}</button> : <div key={it.id} className="glstar">{body}</div>;
         }) : (
           <>
-            <div className="glhead"><span style={{ color: liveColor(game.away) }}>{game.away.name}</span><span style={{ color: liveColor(game.home) }}>{game.home.name}</span></div>
+            <div className="glhead"><span style={{ color: `color-mix(in srgb, ${liveColor(game.away)} 62%, var(--ink))` }}>{game.away.name}</span><span style={{ color: `color-mix(in srgb, ${liveColor(game.home)} 62%, var(--ink))` }}>{game.home.name}</span></div>
             {leaders.rows.map((r) => (
               <div className="glrow" key={r.label}>
                 {who(r.away, game.away, false)}
