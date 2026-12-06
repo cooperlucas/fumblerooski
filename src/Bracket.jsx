@@ -129,7 +129,8 @@ export function layoutTree(b, d) {
     const prev = cols[i - 1].items;
     for (let k = 0; k < S[i]; k++) {
       const g = b.rounds[i].games[k] || null;
-      const fc = g ? ['away', 'home'].map((sd) => where.get(g.from[sd])).filter(Boolean).map((x) => x.c) : [];
+      const rs = (b.t.reseed || []).includes(i); // reseeded round: not tied to the games before it, so no lines and no centering on them
+      const fc = g && !rs ? ['away', 'home'].map((sd) => where.get(g.from[sd])).filter(Boolean).map((x) => x.c) : [];
       const pc = [prev[2 * k], prev[2 * k + 1]].filter(Boolean).map((x) => x.c);
       // One feeder (the other team had a bye): sit level with it, the feeder's winner in its own row.
       const sd1 = g && fc.length === 1 ? ['away', 'home'].find((sd) => where.get(g.from[sd])) : null;
@@ -149,7 +150,7 @@ export function layoutTree(b, d) {
   cols.forEach((col, i) => col.items.forEach((it, k) => {
     if (i === 0) return;
     const x2 = col.x;
-    const feeders = it.g ? ['away', 'home'].map((sd) => it.g.from[sd]).filter(Boolean).map((id) => ({ id, ...where.get(id) })).filter((f) => f.col != null) : [];
+    const feeders = it.g && !(b.t.reseed || []).includes(i) ? ['away', 'home'].map((sd) => it.g.from[sd]).filter(Boolean).map((id) => ({ id, ...where.get(id) })).filter((f) => f.col != null) : [];
     if (feeders.length) feeders.forEach((f) => lines.push({ x1: cols[f.col].x + d.colW, y1: f.c, x2, y2: f.level ? f.c : it.c, from: f.id, to: it.g.id }));
     else if (i <= base && cols[i - 1].items.some((p) => p.to === it)) cols[i - 1].items.filter((p) => p.to === it).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: p.c, from: p.g?.id, to: it.g?.id }));
     else if (i > base && !(b.t.reseed || []).includes(i)) [cols[i - 1].items[2 * k], cols[i - 1].items[2 * k + 1]].filter(Boolean).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: it.c, from: p.g?.id, to: it.g?.id }));
