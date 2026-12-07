@@ -76,3 +76,22 @@ test('the one open TBD slot takes the one game going nowhere', () => {
   assert.equal(b3.from.away, 'a3');
   assert.deepEqual(b.rounds[0].games.find((g) => g.id === 'a3').next, { id: 'b3', side: 'away' });
 });
+
+test('2026 CFP: each bye seed is fed by its first-round game before it is played, quarterfinals in bracket order', () => {
+  const tbd = { id: '-2', abbr: 'TBD', name: 'TBD', score: '' };
+  const F = 'College Football Playoff First Round Game', Q = 'College Football Playoff Quarterfinal at the ';
+  const games = [
+    gm('f1', F, 'iu', 'byu', null, null, '2026-12-19T01:00Z'), gm('f2', F, 'iowa', 'tenn', null, null, '2026-12-19T17:00Z'),
+    gm('f3', F, 'bois', 'tex', null, null, '2026-12-19T20:30Z'), gm('f4', F, 'ttu', 'mia', null, null, '2026-12-20T00:30Z'),
+    { ...gm('q1', Q + 'Fiesta Bowl', 'x', 'utah', null, null, '2026-12-31T00:30Z'), away: tbd },
+    { ...gm('q2', Q + 'Cotton Bowl', 'x', 'nd', null, null, '2027-01-01T17:00Z'), away: tbd },
+    { ...gm('q3', Q + 'Peach Bowl', 'x', 'uga', null, null, '2027-01-01T21:00Z'), away: tbd },
+    { ...gm('q4', Q + 'Rose Bowl', 'x', 'wake', null, null, '2027-01-02T01:00Z'), away: tbd },
+  ];
+  const b = buildBracket(tourneyById('cfp'), games);
+  assert.deepEqual(b.rounds[1].games.map((g) => g.away.abbr), ['UGA', 'WAKE', 'UTAH', 'ND']);
+  assert.deepEqual(b.rounds[1].games.map((g) => g.away.seed), [1, 4, 2, 3]);
+  assert.deepEqual(b.rounds[0].games.map((g) => g.id), ['f1', 'f3', 'f4', 'f2']);
+  assert.deepEqual(b.rounds[0].games.map((g) => [g.away.abbr, g.home.abbr]), [['BYU', 'IU'], ['TEX', 'BOIS'], ['MIA', 'TTU'], ['TENN', 'IOWA']]);
+  assert.deepEqual(b.rounds[0].games.map((g) => g.next.id), ['q3', 'q4', 'q1', 'q2']);
+});
