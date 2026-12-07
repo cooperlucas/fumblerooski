@@ -1899,6 +1899,13 @@ function teamGames(lg, season) {
       const m = new Map();
       rs.filter((r) => r.status === 'fulfilled').forEach((r) => byAthleteRows(r.value).forEach((x) => { const t = String(x.a.teamId ?? ''), gp = x.at('general', 'gamesPlayed'); if (t && gp > (m.get(t) || 0)) m.set(t, gp); }));
       return m;
+    }).then(async (m) => {
+      // Pros, this season: a team's games are its record (W-L-T), since a team's busiest back can miss games and
+      // that would shrink every minimum (a QB with 154 throws in 12 team games would pass 14 per game).
+      if (!season && !LEAGUE[lg].college) {
+        try { Object.entries(await getRecords(lg)).forEach(([id, rec]) => { const g = String(rec).split('-').reduce((a, n) => a + (parseInt(n, 10) || 0), 0); if (g > (m.get(String(id)) || 0)) m.set(String(id), g); }); } catch { /* the busiest player's games then */ }
+      }
+      return m;
     }).catch(() => { teamGamesP.delete(mk); return new Map(); }));
   }
   return teamGamesP.get(mk);
