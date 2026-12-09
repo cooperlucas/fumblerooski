@@ -542,8 +542,9 @@ async function madnessBracket(t, season, past) {
   const today = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   const days = [];
   const sp = t.span; // a tournament that isn't March's: its own stretch of days, and whether its games are regular-season ones (the NBA Cup)
+  const lim = sp?.ahead && !past ? ymd(new Date(now.getTime() + sp.ahead * 864e5)) : today; // the NBA Cup also reads the week ahead, so the title game shows its matchup before it's played
   const [fm, fd] = sp ? sp.from : [3, 10], [tm, td] = sp ? sp.to : [4, 10], y0 = season + (sp?.shift || 0);
-  for (let x = new Date(Date.UTC(y0, fm - 1, fd)); x <= new Date(Date.UTC(y0, tm - 1, td)); x = new Date(x.getTime() + 864e5)) { const d = ymd(x); if (d <= today) days.push(d); }
+  for (let x = new Date(Date.UTC(y0, fm - 1, fd)); x <= new Date(Date.UTC(y0, tm - 1, td)); x = new Date(x.getTime() + 864e5)) { const d = ymd(x); if (d <= lim) days.push(d); }
   const L = LEAGUE[t.lg];
   const read = async (d) => {
     const k = `${t.lg}:${sp ? t.id + ':' : ''}${d}`, hit = madDays.get(k);
@@ -593,6 +594,7 @@ async function madnessBracket(t, season, past) {
       const st = await get(url(V2, t.lg, '/standings', { season: String(season) }));
       const conf = {};
       for (const c of st.children || []) { const k = /east/i.test(c.name || '') ? 0 : /west/i.test(c.name || '') ? 1 : -1; for (const e of c.standings?.entries || []) if (k >= 0 && e.team?.abbreviation) conf[e.team.abbreviation] = k; }
+      groups = Object.fromEntries(Object.entries(conf).map(([ab, k]) => [ab, k ? 'West' : 'East']));
       const first = kr.games.filter((g) => g.note === kr.t.rounds[0]).sort((a, b) => String(a.date).localeCompare(String(b.date)));
       const ord = [0, 1].flatMap((k) => first.filter((g) => conf[g.away.abbr] === k || conf[g.home.abbr] === k).map((g) => g.away.abbr));
       if (first.length && ord.length === first.length) order = ord;
