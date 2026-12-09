@@ -77,7 +77,8 @@ export const TOURNEYS = [
   // The NBA Cup's knockout rounds (December). Its games are regular-season games, picked out by their notes. Shown in its window below,
   // and as a past season the rest of the year. To change how long it is the default, change `on`.
   post('nbacup', 'nba', 'NBA Cup', 'Cup', /nba (cup|in-season tournament)/i, { on: [[12, 1], [12, 31]], span: { from: [12, 1], to: [12, 28], shift: -1, anyType: true, conf: true },
-    pick: (n) => /nba (cup|in-season tournament)/i.test(n) && /quarter|semi|champ/i.test(n), slots: [0, 0, 0, 0, 4, 2, 1] }),
+    pick: (n) => /nba (cup|in-season tournament)/i.test(n) && /quarter|semi|champ/i.test(n), slots: [0, 0, 0, 0, 4, 2, 1],
+    titleNote: /champ/i }), // the title game is the one whose note says Championship (not just the last game played, which is a semifinal until Dec 11)
   { id: 'nhl', lg: 'nhl', name: 'Stanley Cup Playoffs', short: 'NHL', fetch: 'pro', on: [[4, 15], [6, 25]], seeded: ['East', 'West'],
     names: ['Qualifying Round', 'First Round', 'Second Round', 'Conf. Finals', 'Stanley Cup Final'],
     match: /1st round|2nd round|first round|second round|conf.*final|(east|west)(ern)? (conference )?final|stanley cup final/i, rounds: ['First Round', 'Second Round', 'Conf. Finals', 'Stanley Cup Final'], slots: [8, 4, 2, 1],
