@@ -31,6 +31,11 @@ if (typeof document !== 'undefined') {
 if (typeof document !== 'undefined' && vv) {
   let raf = 0;
   const standalone = !!(navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches);
+  let probe = null;
+  const probeEl = () => {
+    if (!probe) { probe = document.createElement('div'); probe.setAttribute('aria-hidden', 'true'); probe.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:100%;pointer-events:none;visibility:hidden'; document.body.appendChild(probe); }
+    return probe;
+  };
   const pin = () => {
     raf = 0;
     const dock = document.querySelector('.dock');
@@ -39,10 +44,14 @@ if (typeof document !== 'undefined' && vv) {
     let d = off > 1 && off < 800 ? off : 0;
     // iOS can also leave the layout itself short (innerHeight stuck well under the screen) while the visual viewport reports nothing wrong.
     // A home-screen app on a phone fills the whole screen (translucent status bar), so a big shortfall is the glitch: carry the bar to the screen bottom.
+    // innerHeight is not always the truth: what position:fixed hangs from (the layout viewport) can be shorter than it reports, so also ask a
+    // fixed full-height probe and the document's own client height, and trust the shortest.
     if (!d && !typing() && vv.scale <= 1.01 && standalone && window.innerWidth < 700) {
       const sh = window.innerWidth > window.innerHeight ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
-      const gap = Math.round(sh - window.innerHeight);
-      if (gap > 80 && gap < 800) d = gap;
+      const probe = probeEl();
+      const h = Math.min(window.innerHeight, document.documentElement.clientHeight || 9999, probe?.offsetHeight || 9999);
+      const gap = Math.round(sh - h);
+      if (gap > 40 && gap < 800) d = gap;
     }
     dock.style.transform = d ? `translateY(${d}px)` : '';
   };
@@ -51,6 +60,6 @@ if (typeof document !== 'undefined' && vv) {
   // Coming back to the app (from a Live Activity, another app, the lock screen) is another time iOS can come back shifted.
   const back = () => { settle(); queue(); setTimeout(queue, 300); };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') back(); });
-  setInterval(() => { if (document.visibilityState === 'visible') queue(); }, 1000); // cheap catch-all for glitches that fire no event
+  setInterval(() => { if (document.visibilityState === 'visible') queue(); }, 500); // cheap catch-all for glitches that fire no event
   window.addEventListener('pageshow', back); window.addEventListener('focus', back); window.addEventListener('orientationchange', back);
 }
