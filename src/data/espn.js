@@ -964,14 +964,29 @@ export async function getStandings(lg, div, season) {
   const PO = { nfl: { per: 1, wc: 3 }, nhl: { per: 3, wc: 2 } }[lg];
   if (PO && divisions.length) {
     const divOf = new Map(divisions.flatMap((d) => { const m = /\b(East|North|South|West|Atlantic|Metropolitan|Central|Pacific)\b/i.exec(d.full || d.name); return m ? d.rows.map((r) => [r.team.id, m[1]]) : []; }));
+    const yrN = Number(conf.value.children?.[0]?.standings?.season || conf.value.season?.year) || 0;
+    const wcN = lg === 'nfl' && yrN && yrN < 2020 ? 2 : PO.wc; // the NFL took 7 teams a conference in 2020; before that, 6
+    const recP = (rec) => { const [w = 0, l = 0, t = 0] = String(rec || '').split('-').map(Number); const n = w + l + t; return n ? (w + t / 2) / n : 0; };
     for (const g of groups) {
+      // Old seasons carry a division finish where the seed belongs (several 1s, zeros for the rest). When the seeds aren't one run of
+      // distinct numbers, seed from the table: division leaders (best record in each division) first, then the rest, each by record.
+      if (lg === 'nfl' && g.rows.every((r) => divOf.has(r.team.id))) {
+        const pos = g.rows.map((r) => r.seed).filter((v) => Number.isFinite(v) && v > 0);
+        const valid = pos.length >= 6 && new Set(pos).size === pos.length && Math.max(...pos) === pos.length;
+        if (!valid) {
+          const lead = new Set();
+          for (const d of divisions) { const mine = d.rows.filter((r) => g.rows.some((x) => x.team.id === r.team.id)); if (mine.length) lead.add([...mine].sort((a, b) => recP(b.overall) - recP(a.overall))[0].team.id); }
+          const ranked = [...g.rows].sort((a, b) => (lead.has(b.team.id) - lead.has(a.team.id)) || recP(b.overall) - recP(a.overall));
+          ranked.forEach((r, i) => { r.seed = i + 1; });
+        }
+      }
       if (!g.rows.every((r) => Number.isFinite(r.seed) && divOf.has(r.team.id))) continue;
       const placed = new Map();
       let wc = 0;
       for (const r of [...g.rows].sort((x, y) => x.seed - y.seed)) {
         const d = divOf.get(r.team.id), n = (placed.get(d) || 0) + 1;
         if (n <= PO.per) { placed.set(d, n); r.tag = { text: d[0].toUpperCase() + (PO.per > 1 ? n : ''), kind: 'div', title: PO.per > 1 ? `${n === 1 ? '1st' : n === 2 ? '2nd' : '3rd'} in the ${d}` : `Leads the ${d}` }; }
-        else if (wc < PO.wc) { wc++; r.tag = { text: 'WC', kind: 'wc', title: 'Wild card spot' }; }
+        else if (wc < wcN) { wc++; r.tag = { text: 'WC', kind: 'wc', title: 'Wild card spot' }; }
       }
       // NFL: list the conference by record (a 3-5 division leader sits where 3-5 belongs); the tags still show the seeds.
       // Ties keep seed order, which already has the tiebreakers in it.
