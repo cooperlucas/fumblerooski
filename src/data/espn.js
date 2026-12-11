@@ -816,7 +816,7 @@ const streakOf = (entry) => String(stat(entry, 'streak') ?? '').trim();
 // Which extra columns a table shows: GB when anyone is games back; STRK only where there's no GB and the second column isn't the streak.
 function extraCols(group) {
   const rows = group.rows;
-  group.gb = rows.some((r) => r.gb && r.gb !== '-');
+  group.gb = group.col2Label !== 'PTS' && rows.some((r) => r.gb && r.gb !== '-'); // points leagues (NHL) don't rank by games back
   if (group.gb) rows.forEach((r) => { if (!r.gb) r.gb = '-'; });
   group.strk = !group.gb && group.col2Label !== 'STREAK' && rows.some((r) => r.streak && r.streak !== '0'); // three numbers at most: GB wins
   return group;
