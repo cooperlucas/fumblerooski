@@ -970,7 +970,7 @@ export async function getStandings(lg, div, season) {
     for (const g of groups) {
       // Old seasons carry a division finish where the seed belongs (several 1s, zeros for the rest). When the seeds aren't one run of
       // distinct numbers, seed from the table: division leaders (best record in each division) first, then the rest, each by record.
-      if (lg === 'nfl' && g.rows.every((r) => divOf.has(r.team.id))) {
+      if (lg === 'nfl' && g.rows.every((r) => Number.isFinite(r.seed) && divOf.has(r.team.id))) {
         const pos = g.rows.map((r) => r.seed).filter((v) => Number.isFinite(v) && v > 0);
         const valid = pos.length >= 6 && new Set(pos).size === pos.length && Math.max(...pos) === pos.length;
         if (!valid) {
