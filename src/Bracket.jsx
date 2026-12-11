@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { getBracket, ensureColors, liveColor } from './data/espn.js';
 import { TOURNEYS, tourneyById, tourneyFor, tourneyInSeason, pathOf, winnerOf, realTeam, roundOf, FIRST_YEAR, seasonOf, defaultSeason } from './data/bracket.js';
 import { useQuery, useFavs, favKey } from './data/store.js';
-import { go, Loading, Problem, Empty, Stamp, useSticky, statusLabel, shortStatus, fmtTime } from './ui.jsx';
+import { go, Loading, Problem, Empty, Stamp, useSticky, statusLabel, shortStatus, fmtTime , sharedYear } from './ui.jsx';
 
 export const Trophy = ({ size = 16 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="trophy">
@@ -170,6 +170,12 @@ export function BracketPage({ id, embedded, picker }) {
   const b = q.data;
   const t = b?.t || t0; // the format as that season was played
   const years = t0 && FIRST_YEAR[id] ? Array.from({ length: def - FIRST_YEAR[id] + 1 }, (_, i) => def - i) : [];
+  // Arriving from the Standings tab: open the year picked there (and drop back to the default when it went back to this season).
+  useEffect(() => {
+    if (!t0) return;
+    const v = sharedYear.get(t0.lg) || null;
+    if (v && years.includes(v)) { const want = v === def ? null : v; if (want !== (yr || null)) setYr(want); } else if (!v && yr) setYr(null);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const wide = useWide();
   const favs = useFavs();
   const favIds = useMemo(() => new Set(favs.filter((f) => t && f.lg === t.lg).map((f) => String(f.id))), [favs, t]);
@@ -198,7 +204,7 @@ export function BracketPage({ id, embedded, picker }) {
   const yearPick = years.length > 1 ? (
     <label className="bkfollow bkyear">
       <span style={{ position: 'absolute', left: -9999 }}>Season</span>
-      <select value={yr || def} onChange={(e) => setYr(Number(e.target.value) === def ? null : Number(e.target.value))}>
+      <select value={yr || def} onChange={(e) => { const n = Number(e.target.value); setYr(n === def ? null : n); if (t0) sharedYear.set(t0.lg, n); }}>
         {years.map((y) => <option key={y} value={y}>{yearLabel(t0, y)}</option>)}
       </select>
       <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4 L6 8 L10 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>

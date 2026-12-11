@@ -23,6 +23,8 @@ export function enterRoute(path) {
 }
 const bucket = (path) => { if (!sticky.has(path)) sticky.set(path, {}); return sticky.get(path); };
 // useState that survives leaving the screen and coming back to it.
+// The season picked on a league's page, shared by its Standings and BracketZone tabs so switching between them stays on the same year.
+export const sharedYear = new Map();
 export function useSticky(name, init) {
   const path = lastPath;
   const b = bucket(path);

@@ -8,7 +8,7 @@ import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
 import { BracketPage, TourneyBar, BracketLinks, GameBracketLink, liveTourneys, leagueTourneys, Trophy, bracketHref } from './Bracket.jsx';
 import { TOURNEYS as TOURNEYS_ALL } from './data/bracket.js';
-import { go, swap, useRoute, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine } from './ui.jsx';
+import { go, swap, useRoute, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine , sharedYear } from './ui.jsx';
 
 /* ---------- router ---------- */
 const ROOTS = new Set(['', 'scores', 'leagues', 'stats']);
@@ -52,7 +52,7 @@ export default function App() {
     body = <Stats key={(a || 'x') + (e4 || '')} start={LEAGUE[a] ? a : null} startView={b === 'teams' ? 'teams' : undefined}
       preset={b === 'teams' ? { season: /^\d{4}$/.test(c || '') ? Number(c) : null, cat: pc || null, col: pcol || null, team: pteam || null, div: pdiv || '' } : null} />;
   }
-  else if (name === 'league' && LEAGUE[a]) { title = LEAGUE[a].name; tab = 'leagues'; body = <LeaguePage key={a + (b || '') + (c || '')} lg={a} focus={b === 'scores' || b === 'standings' || b === 'bracket' ? undefined : b} start={b === 'scores' || b === 'standings' || b === 'bracket' ? b : undefined} startTourney={b === 'bracket' ? c : undefined} startDay={b === 'scores' && /^\d{8}$/.test(c || '') ? c : undefined} />; }
+  else if (name === 'league' && LEAGUE[a]) { title = LEAGUE[a].name; tab = 'leagues'; body = <LeaguePage key={a + (b || '') + (c || '')} lg={a} focus={b === 'scores' || b === 'standings' || b === 'bracket' ? undefined : b} start={b === 'scores' || b === 'standings' || b === 'bracket' ? b : undefined} startTourney={b === 'bracket' ? c : undefined} startYr={b && b !== 'scores' && b !== 'standings' && b !== 'bracket' && /^\d{4}$/.test(c || '') ? Number(c) : null} startDay={b === 'scores' && /^\d{8}$/.test(c || '') ? c : undefined} />; }
   else if (name === 'team' && LEAGUE[a] && b) { tab = 'leagues'; body = <TeamPage key={a + b + (c || '')} lg={a} id={b} season={/^\d{4}$/.test(c || '') ? Number(c) : null} />; }
   else if (name === 'leaders' && LEAGUE[a] && b) { tab = 'stats'; body = <LeaderPage key={a + b + (c || '') + (e4 || '')} lg={a} cat={b} focus={c} season={/^\d{4}$/.test(e4 || '') ? Number(e4) : null} />; }
   else if (name === 'player' && LEAGUE[a] && b) { tab = 'leagues'; body = <PlayerPage key={a + b + (c || '')} lg={a} id={b} season={/^\d{4}$/.test(c || '') ? c : ''} />; }
@@ -676,7 +676,7 @@ function CupGroups({ cup, lg, focus }) {
   );
 }
 
-function LeaguePage({ lg, focus, start, startDay, startTourney }) {
+function LeaguePage({ lg, focus, start, startDay, startTourney, startYr }) {
   const L = LEAGUE[lg];
   const [tab, setTab] = useSticky('tab', start || (focus ? 'standings' : 'scores')); // opens on the schedule, unless pointed at a team's spot in the standings
   const [by, setBy] = useSticky('by', null);
@@ -684,7 +684,9 @@ function LeaguePage({ lg, focus, start, startDay, startTourney }) {
   const divs = DIVISIONS[lg] || [];
   const [div, setDiv] = useSticky('div', divs[0]?.id);
   const [hunting, setHunting] = useSticky('hunting', !!focus && divs.length > 1);
-  const [yr, setYr] = useSticky('yr', null); // null = this season
+  const [yr, setYr] = useSticky('yr', startYr || null); // null = this season; a past team page opens its own year
+  useEffect(() => { if (yr) sharedYear.set(lg, yr); else sharedYear.delete(lg); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickYr = (v) => { setYr(v); if (v) sharedYear.set(lg, v); else sharedYear.delete(lg); };
   const [conf, setConf] = useSticky('conf', 'all');
   const tourneys = leagueTourneys(lg); // past seasons too, so BracketZone is there year-round
   const [tid0, setTid0] = useSticky('tourney', startTourney || null);
@@ -707,6 +709,12 @@ function LeaguePage({ lg, focus, start, startDay, startTourney }) {
     if (i >= 0 && i < divs.length - 1) setDiv(divs[i + 1].id); else { setDiv(divs[0].id); setHunting(false); }
   }, [hunting, st.data, div]);
   const seasons = seasonsQ.data?.seasons || st.data?.seasons || [];
+  // Coming back from BracketZone: take the year picked there.
+  useEffect(() => {
+    if (tab !== 'standings' || !seasons.length) return;
+    const v = sharedYear.get(lg) || null, want = v && v !== seasons[0].year && seasons.some((x) => x.year === v) ? v : null;
+    if (want !== (yr || null)) { setHunting(false); setAll(true); setYr(want); }
+  }, [tab, seasons.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const curView = st.data?.views?.find((v) => v.id === by) || st.data?.views?.[0];
   const confGroups = curView?.groups || st.data?.groups || [];
   const confNames = confGroups.length > 1 ? confGroups.map((g) => g.name) : [];
@@ -714,7 +722,7 @@ function LeaguePage({ lg, focus, start, startDay, startTourney }) {
     <div className="filters">
       {divs.length > 1 ? <Picker label="Division" value={div} onChange={(v) => { setHunting(false); setAll(true); setConf('all'); setDiv(v); }}>{divs.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</Picker> : null}
       {confNames.length ? <Picker label="Conference" value={confNames.includes(conf) ? conf : 'all'} onChange={(v) => { setAll(true); setConf(v); }} shown={confNames.includes(conf) && shortConf(conf) !== conf ? shortConf(conf) : undefined}><option value="all">All {L.college || curView?.id === 'conference' && curView?.label === 'Conference' ? 'confs' : curView?.id === 'division' ? 'divisions' : 'teams'}</option>{confNames.map((n) => <option key={n} value={n}>{n}</option>)}</Picker> : null}
-      {seasons.length > 1 ? <Picker label="Season" value={String(yr || seasons[0].year)} onChange={(v) => { setHunting(false); setAll(true); setYr(Number(v) === seasons[0].year ? null : Number(v)); }}>{seasons.map((x) => <option key={x.year} value={x.year}>{x.label}</option>)}</Picker> : null}
+      {seasons.length > 1 ? <Picker label="Season" value={String(yr || seasons[0].year)} onChange={(v) => { setHunting(false); setAll(true); pickYr(Number(v) === seasons[0].year ? null : Number(v)); }}>{seasons.map((x) => <option key={x.year} value={x.year}>{x.label}</option>)}</Picker> : null}
     </div>
   );
   useEffect(() => {
@@ -1261,7 +1269,7 @@ function TeamPage({ lg, id, season }) {
               <button className={'star' + (pinned ? ' on' : '')} aria-pressed={pinned} aria-label={pinned ? 'Unpin team' : 'Pin team'} onClick={() => toggleFav(t)}>
                 <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 L14.7 8.6 L21 9.3 L16.3 13.6 L17.6 19.9 L12 16.7 L6.4 19.9 L7.7 13.6 L3 9.3 L9.3 8.6 Z" fill={pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
               </button>
-              <button className="btn" style={{ flex: 1 }} onClick={() => go(`league/${lg}/${id}`)}><LgTag lg={lg} /> Standings</button>
+              <button className="btn" style={{ flex: 1 }} onClick={() => go(`league/${lg}/${id}${isPast ? '/' + yr : ''}`)}><LgTag lg={lg} /> Standings</button>
               {(view === 'schedule' || view === 'stats') && cur ? (
                 <Picker label="Season" value={String(yr || cur)} onChange={(v) => setYr(Number(v) === cur ? null : Number(v))}>
                   {Array.from({ length: Math.max(1, cur - 2002) }, (_, i) => cur - i).map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}

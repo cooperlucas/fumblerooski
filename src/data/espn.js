@@ -517,20 +517,45 @@ async function proBracket(t, season) {
   }
   games = games.filter((g) => g.id && !g.ghost && !/pro bowl|all-?star/i.test(g.note || '') && !/^(afc|nfc)$/i.test(g.away.abbr || ''));
   // Seeds, and each team's conference (league) for labeling the bracket's halves.
-  const seeds = {}, groups = {};
+  const seeds = {}, groups = {}, recs = {};
   try {
     const st = await get(url(V2, t.lg, '/standings', { season: String(season) }));
     const walk = (n, grp) => {
       for (const e of n.standings?.entries || []) {
         const v = Number((e.stats || []).find((x) => x.name === 'playoffSeed')?.value);
-        if (e.team?.abbreviation) { if (v > 0) seeds[e.team.abbreviation] = v; if (grp) groups[e.team.abbreviation] = grp; }
+        if (e.team?.abbreviation) { if (v > 0) seeds[e.team.abbreviation] = v; if (grp) groups[e.team.abbreviation] = grp; const sv = (k) => Number((e.stats || []).find((x) => x.name === k)?.value); recs[e.team.abbreviation] = { pct: sv('winPercent') || 0, pd: sv('pointDifferential') || 0 }; }
       }
       (n.children || []).forEach((c) => walk(c, grp || t.seeded.find((x) => new RegExp(`\\b${x}`, 'i').test(c.name || '') || new RegExp(`^${x}`, 'i').test(c.abbreviation || ''))));
     };
     walk(st, null);
   } catch { /* no seeds */ }
+  if (t.lg === 'nfl') nflSeeds(games, seeds, groups, recs);
   const pr = proRounds(t, games);
   return buildBracket(pr.t, pr.games, { plainSeeds: seeds, groups });
+}
+// Older NFL standings carry a division finish where the playoff seed belongs (a 2 for the Saints, a 1 for the Panthers). When the seeds the
+// feed gave don't run 1..N in each conference, work them out from the games: the teams that had a bye or hosted a wild-card game won
+// their divisions (seeded 1-4 by record, then point differential), the wild-card visitors take what's left, again by record.
+function nflSeeds(games, seeds, groups, recs) {
+  const wc = games.filter((g) => /wild card/i.test(g.note || '') && g.away?.abbr && g.home?.abbr);
+  const div = games.filter((g) => /divisional/i.test(g.note || '') && g.away?.abbr && g.home?.abbr);
+  if (!wc.length || !div.length) return;
+  const confs = new Set(Object.values(groups));
+  const next = {};
+  let ok = true;
+  for (const cf of confs) {
+    const inWc = wc.filter((g) => groups[g.home.abbr] === cf), inDiv = div.filter((g) => groups[g.home.abbr] === cf);
+    const wcTeams = new Set(inWc.flatMap((g) => [g.home.abbr, g.away.abbr]));
+    const byes = [...new Set(inDiv.flatMap((g) => [g.home.abbr, g.away.abbr]))].filter((a) => !wcTeams.has(a));
+    const winners = [...byes, ...inWc.map((g) => g.home.abbr)], wilds = inWc.map((g) => g.away.abbr);
+    const key = (a) => (recs[a]?.pct || 0) * 1e6 + (recs[a]?.pd || 0);
+    const order = [...winners.sort((a, b) => key(b) - key(a)), ...wilds.sort((a, b) => key(b) - key(a))];
+    const have = order.map((a) => seeds[a]);
+    if (new Set(have).size === order.length && have.every((v) => v >= 1 && v <= order.length)) continue; // the feed's own seeds already are 1..N in this conference: keep them
+    if (order.length < 4) { ok = false; break; }
+    order.forEach((a, i) => { next[a] = i + 1; });
+  }
+  if (ok) Object.assign(seeds, next);
 }
 // March: every postseason game from mid-March into April, a day at a time (one read per league and day serves the NCAA
 // tournament and the NIT or WBIT alike; days already played are kept). Then this tournament's games by note, rounds
