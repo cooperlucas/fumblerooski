@@ -259,7 +259,8 @@ export function BracketPage({ id, embedded, picker }) {
   const onScroll = () => {
     if (heads.current) heads.current.style.transform = `translateX(${-scroller.current.scrollLeft}px)`;
     const el = scroller.current, x = el.scrollLeft + d.pad; let best = L.heads[0]; L.heads.forEach((h) => { if (Math.abs(h.x - x) < Math.abs(best.x - x)) best = h; });
-    if (el.scrollLeft >= el.scrollWidth - el.clientWidth - 2) best = L.heads[L.heads.length - 1]; // all the way over: the last column is on screen, if not at the left edge if (best.i + off !== at) setAt(best.i + off); const k = L.heads.indexOf(best) + (off ? 1 : 0); if (L.mirrored && k !== atTab) setAtTab(k); };
+    if (el.scrollLeft >= el.scrollWidth - el.clientWidth - 2) best = L.heads[L.heads.length - 1]; // all the way over: the last column is the one being looked at
+    if (best.i + off !== at) setAt(best.i + off); const k = L.heads.indexOf(best) + (off ? 1 : 0); if (L.mirrored && k !== atTab) setAtTab(k); };
   const live = b.rounds.some((r) => r.games.some((g) => g.state === 'live'));
   const alive = b.teams.filter((x) => !x.out), out = b.teams.filter((x) => x.out);
   const last = b.rounds.length - 1, lastCol = L.cols.length - 1;
