@@ -547,32 +547,79 @@ function LeagueScores({ lg, startDay }) {
 /* ---------- UFC: one card at a time, picked by event instead of by date ---------- */
 const evDay = (e) => ymdOf(new Date(e.start));
 function FightSchedule({ startDay }) {
-  const favs = useFavs();
-  const favSet = useMemo(() => new Set(favs.map(favKey)), [favs]);
   const evq = useQuery('ufc:events', () => getFightEvents(), () => 3600000);
-  const list = evq.data || [];
+  // Older seasons load when the calendar goes back to them.
+  const [more, setMore] = useState({}); // year -> events
+  const list = useMemo(() => { const seen = new Set(); return [...Object.values(more).flat(), ...(evq.data || [])].filter((e) => !seen.has(e.id) && seen.add(e.id)).sort((x, y) => String(x.start).localeCompare(String(y.start))); }, [evq.data, more]);
   const [picked, setPicked] = useSticky('ufcev', null);
+  const [cal, setCal] = useState(false);
+  const [month, setMonth] = useState(null);
   // Default: the card that's on now or next up; a link from Scores opens that day's card.
   const now = Date.now();
-  const dflt = (startDay && list.find((e) => evDay(e) === startDay)) || list.find((e) => Date.parse(e.end || e.start) + 6 * 3600000 > now) || list[list.length - 1];
+  const nextUp = list.find((e) => Date.parse(e.end || e.start) + 6 * 3600000 > now);
+  const dflt = (startDay && list.find((e) => evDay(e) === startDay)) || nextUp || list[list.length - 1];
   const ev = list.find((e) => e.id === picked) || dflt;
   const cq = useQuery(ev ? `ufc:card:${ev.id}` : null, () => getFightCard(ev.id, ev.start), (d) => boardRefresh(d));
   const stripRef = useRef(null);
-  useEffect(() => { stripRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [ev?.id]);
+  useEffect(() => { stripRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [ev?.id, list.length]);
+  const m0 = month || (ev ? (() => { const d = new Date(ev.start); return new Date(d.getFullYear(), d.getMonth(), 1, 12); })() : new Date());
+  const have = useMemo(() => new Set(list.map((e) => new Date(e.start).getFullYear())), [list]);
+  useEffect(() => {
+    const y = m0.getFullYear();
+    if (!cal || !evq.data || have.has(y) || more[y] || y < 2001) return;
+    let live = true;
+    getFightEvents(y).then((evs) => live && setMore((m) => ({ ...m, [y]: evs })), () => live && setMore((m) => ({ ...m, [y]: [] })));
+    return () => { live = false; };
+  }, [cal, m0.getFullYear(), !!evq.data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (evq.loading && !evq.data) return <Loading rows={5} />;
   if (evq.error && !evq.data) return <Problem error={evq.error} retry={evq.reload} />;
   if (!ev) return <Empty>No UFC cards on the calendar.</Empty>;
   const c = cq.data;
   const today = ymdOf(new Date());
+  const onDay = new Map(list.map((e) => [evDay(e), e]));
+  const grid = (() => {
+    const first = new Date(m0.getFullYear(), m0.getMonth(), 1, 12);
+    const cells = Array(first.getDay()).fill(null);
+    const n = new Date(m0.getFullYear(), m0.getMonth() + 1, 0).getDate();
+    for (let i = 1; i <= n; i++) cells.push(ymdOf(new Date(m0.getFullYear(), m0.getMonth(), i, 12)));
+    return cells;
+  })();
+  const shiftMonth = (k) => setMonth(new Date(m0.getFullYear(), m0.getMonth() + k, 1, 12));
+  const pick = (e) => { setPicked(e.id); setCal(false); setMonth(null); };
+  const evDate = new Date(ev.start);
   return (
     <>
       <div className="chips" role="group" aria-label="Event" style={{ marginTop: 10 }} ref={stripRef}>
         {list.map((e) => { const d = new Date(e.start); return (
-          <button key={e.id} className="daychip evchip" aria-pressed={e.id === ev.id} onClick={() => setPicked(e.id)}>
+          <button key={e.id} className="daychip evchip" aria-pressed={e.id === ev.id} onClick={() => pick(e)}>
             <b>{e.short.toUpperCase()}</b>
-            <span>{evDay(e) === today ? 'Tonight' : d.toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>
+            <span>{evDay(e) === today ? 'Tonight' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + (d.getFullYear() === new Date().getFullYear() ? '' : ` '${String(d.getFullYear()).slice(2)}`)}</span>
           </button>); })}
       </div>
+      <div className="datebar">
+        <button className="pick date" onClick={() => { setMonth(null); setCal(!cal); }} aria-expanded={cal}>
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style={{ position: 'static' }}><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" strokeWidth="2.4" /><path d="M3 10 H21 M8 3 V7 M16 3 V7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
+          <span>{evDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', ...(evDate.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}</span>
+        </button>
+        {nextUp && ev.id !== nextUp.id ? <button className="link" onClick={() => { setPicked(nextUp.id); setCal(false); setMonth(null); }}>Next card</button> : null}
+      </div>
+      {cal ? (
+        <div className="card pad calbox">
+          <div className="calhead">
+            <button className="round sm" aria-label="Previous month" onClick={() => shiftMonth(-1)}>‹</button>
+            <b>{m0.toLocaleDateString([], { month: 'long', year: 'numeric' })}</b>
+            <button className="round sm" aria-label="Next month" onClick={() => shiftMonth(1)}>›</button>
+          </div>
+          <div className="calgrid">
+            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => <span key={'h' + i} className="dow">{x}</span>)}
+            {grid.map((s, i) => s ? (
+              <button key={s} className={'cday' + (onDay.get(s)?.id === ev.id ? ' on' : '') + (s === today ? ' now' : '')} disabled={!onDay.has(s)} onClick={() => onDay.has(s) && pick(onDay.get(s))} aria-label={dateOf(s).toDateString() + (onDay.has(s) ? ', ' + onDay.get(s).name : '')}>
+                {+s.slice(6)}{onDay.has(s) ? <i className="gdot" /> : null}
+              </button>
+            ) : <span key={'e' + i} />)}
+          </div>
+        </div>
+      ) : null}
       {cq.loading && !c ? <Loading rows={4} /> : cq.error && !c ? <Problem error={cq.error} retry={cq.reload} /> : c ? (
         <div className="card">
           <div className="lghead evhead" style={{ cursor: 'default' }}>

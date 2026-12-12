@@ -1082,3 +1082,4 @@ button.pick.date { cursor: pointer; }
 .mrow > b { font-stretch: 112%; font-style: italic; font-weight: 900; font-size: 15px; }
 .mrow span { display: flex; flex-direction: column; align-items: center; font-size: 10px; font-weight: 800; color: var(--mute); text-transform: uppercase; letter-spacing: .04em; }
 .mrow span i { font-style: italic; font-weight: 900; font-size: 20px; color: var(--ink); letter-spacing: 0; }
+.cday:disabled { opacity: .35; cursor: default; }

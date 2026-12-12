@@ -473,7 +473,7 @@ export function normBouts(ev, lg) {
       tbd: state === 'pre' && comp.timeValid === false,
       period: st.period || 0, clock: st.displayClock || '', home, away,
       note: [tag, weight].filter(Boolean).join(' · '), tv: normTv(comp), neutral: true, timeouts: null,
-      fight: { how: when, event: ev.name || '', shortName: ev.shortName || '', evId: String(ev.id), boutId: String(comp.id), weight, rounds, method, place, total: comps.length, venue: comp.venue?.fullName || ev.venues?.[0]?.fullName || '', city: [comp.venue?.address?.city || ev.venues?.[0]?.address?.city, comp.venue?.address?.state || comp.venue?.address?.country || ev.venues?.[0]?.address?.country].filter(Boolean).join(', ') },
+      fight: { how: when, event: evName(ev.name), shortName: evName(ev.shortName), evId: String(ev.id), boutId: String(comp.id), weight, rounds, method, place, total: comps.length, venue: comp.venue?.fullName || ev.venues?.[0]?.fullName || '', city: [comp.venue?.address?.city || ev.venues?.[0]?.address?.city, comp.venue?.address?.state || comp.venue?.address?.country || ev.venues?.[0]?.address?.country].filter(Boolean).join(', ') },
     };
   }).filter((g) => g.away.id && g.home.id);
   return out.reverse();
@@ -519,7 +519,7 @@ async function boutRow(it, id) {
       upcoming: !!it.upcoming,
       result: it.upcoming ? '' : me?.winner === true ? 'W' : op?.winner === true ? 'L' : 'D',
       how: [how, how && !dec && st.period ? `R${st.period}` : ''].filter(Boolean).join(' '),
-      event: cleanText(ev.shortName || ev.name || ''),
+      event: evName(ev.shortName || ev.name),
     };
   } catch { return null; }
 }
@@ -605,24 +605,29 @@ async function cardEvent(evId, start) {
   throw new FeedError('That card is not in the feed.', 404);
 }
 // This year's UFC cards, in order: { id, name, short, start, end }.
-export async function getFightEvents() {
+// Card names as we show them: "Dana White's Contender Series" is just "Contender Series".
+export const evName = (t) => cleanText(t || '').replace(/^Dana White['’]s\s+/i, '');
+const calEvents = (cal) => cal.map((c) => {
+  const name = evName(c.label);
+  const head = name.split(':')[0].trim();
+  return { id: (/events\/(\d+)/.exec(c.event?.$ref || '') || [])[1], name, short: /fight night/i.test(head) ? 'Fight Night' : head.replace(/^UFC\s*/i, 'UFC '), start: c.startDate || null, end: c.endDate || null };
+});
+const byStart = (list) => { const seen = new Set(); return list.filter((e) => e.id && !seen.has(e.id) && seen.add(e.id)).sort((a, b) => String(a.start).localeCompare(String(b.start))); };
+// UFC cards in order: { id, name, short, start, end }. No year: this season and next. A year: that season's cards.
+export async function getFightEvents(year) {
+  if (year) return byStart(calEvents((await get(url(SITE, 'ufc', '/scoreboard', { dates: String(year) }))).leagues?.[0]?.calendar || []));
   const data = await get(url(SITE, 'ufc', '/scoreboard'));
   const yr = Number(data.season?.year || data.leagues?.[0]?.season?.year) || new Date().getFullYear();
   // This season's calendar ends in December: next year's cards come from next season's calendar.
   let next = [];
   try { next = (await get(url(SITE, 'ufc', '/scoreboard', { dates: String(yr + 1) }))).leagues?.[0]?.calendar || []; } catch { /* not out yet */ }
-  const seen = new Set();
-  return [...(data.leagues?.[0]?.calendar || []), ...next].map((c) => {
-    const name = cleanText(c.label || '');
-    const head = name.split(':')[0].trim();
-    return { id: (/events\/(\d+)/.exec(c.event?.$ref || '') || [])[1], name, short: /fight night/i.test(head) ? 'Fight Night' : head.replace(/^UFC\s*/i, 'UFC '), start: c.startDate || null, end: c.endDate || null };
-  }).filter((e) => e.id && !seen.has(e.id) && seen.add(e.id)).sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  return byStart(calEvents([...(data.leagues?.[0]?.calendar || []), ...next]));
 }
 // One whole card: every bout, main event first.
 export async function getFightCard(evId, start) {
   const ev = await cardEvent(evId, start);
   const bouts = normBouts(ev, 'ufc');
-  return { id: String(evId), name: ev.name || '', short: ev.shortName || '', date: ev.date || null, venue: bouts[0]?.fight.venue || '', city: bouts[0]?.fight.city || '', tv: bouts.find((b) => b.tv?.national?.length)?.tv.national[0] || '', games: bouts };
+  return { id: String(evId), name: evName(ev.name), short: evName(ev.shortName), date: ev.date || null, venue: bouts[0]?.fight.venue || '', city: bouts[0]?.fight.city || '', tv: bouts.find((b) => b.tv?.national?.length)?.tv.national[0] || '', games: bouts };
 }
 export async function getFight(id) {
   const [evId, boutId] = String(id).split('-');
@@ -655,7 +660,7 @@ export async function getFight(id) {
     };
     try { const [x, y] = await Promise.all([one(game.away.id), one(game.home.id)]); if (x.tot[1] + y.tot[1] + x.td[1] + y.td[1] > 0) stats = [x, y]; } catch { /* no stats yet */ }
   }
-  return { game, card: bouts, cards, stats, event: { id: evId, name: ev.name || '', date: ev.date || null } };
+  return { game, card: bouts, cards, stats, event: { id: evId, name: evName(ev.name), date: ev.date || null } };
 }
 // div: a college division other than the top one (college football: 'fcs', 'd2', 'd3'), whose own scoreboard to read.
 export async function getScoreboard(lg, day, week, div) {
