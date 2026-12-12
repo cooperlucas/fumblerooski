@@ -2996,8 +2996,13 @@ function Share({ label, a, b, at, bt, i = 0 }) {
 }
 const ofTxt = ([l, at]) => (at ? `${l} of ${at}` : `${l}`);
 const pctOfTxt = ([l, at]) => (at ? `${Math.round((l / at) * 100)}%` : '');
+// Last five results as little W/L chips, newest nearest the middle on the right side.
+const WL = ({ list, right }) => (
+  <span className={'wl' + (right ? ' r' : '')}>{(right ? [...list].reverse() : list).map((e, k) => <b key={k} className={e.result === 'W' ? 'w' : e.result === 'L' ? 'l' : ''}>{e.result}</b>)}</span>
+);
 function FightPage({ id }) {
   const q = useQuery(`fight:${id}`, () => getFight(id), (d) => gameRefresh(d?.game));
+  const [l5, setL5] = useSticky('l5', null);
   const d = q.data, g = d?.game;
   const f = g?.fight;
   const done = g?.state === 'final', live = g?.state === 'live';
@@ -3008,8 +3013,7 @@ function FightPage({ id }) {
   const last = (t) => String(t.full).split(/\s+/).slice(-1)[0];
   const tape = A || B ? [
     ['Record', A?.record || g.away.record, B?.record || g.home.record],
-    ['Last fight', A?.last, B?.last],
-    ['Country', A?.country ? `${A.flag ? A.flag + ' ' : ''}${A.country}` : '', B?.country ? `${B.country}${B.flag ? ' ' + B.flag : ''}` : ''],
+    ['Last 5', A?.last5?.length ? <WL list={A.last5} /> : '', B?.last5?.length ? <WL list={B.last5} right /> : ''],
     ['Age', A?.age, B?.age],
     ['Height', A?.height, B?.height],
     ['Weight', A?.weight, B?.weight],
@@ -3081,7 +3085,7 @@ function FightPage({ id }) {
                 </section>
               </>
             ); })() : null}
-            {tape.length ? (
+            {!done && tape.length ? (
               <section className="sec">
                 <H2>Tale of the Tape</H2>
                 <div className="card pad">
@@ -3090,7 +3094,24 @@ function FightPage({ id }) {
                 </div>
               </section>
             ) : null}
-            {A?.winBy || B?.winBy ? (
+            {!done && (A?.last5?.length || B?.last5?.length) ? (
+              <section className="sec">
+                <H2>Last Five Fights</H2>
+                <div className="seg" role="group" aria-label="Fighter" style={{ marginBottom: 10 }}>
+                  {[[g.away, A], [g.home, B]].filter(([, t]) => t?.last5?.length).map(([t]) => <button key={t.id} aria-pressed={(l5 || (A?.last5?.length ? g.away.id : g.home.id)) === t.id} onClick={() => setL5(t.id)}>{last(t)}</button>)}
+                </div>
+                <div className="card">
+                  {(((l5 || (A?.last5?.length ? g.away.id : g.home.id)) === g.away.id ? A : B)?.last5 || []).map((e, k) => (
+                    <button key={e.id || k} className="lrow" onClick={() => e.id && go(`game/ufc/${e.id}`)} disabled={!e.id}>
+                      <Blob team={e.opp} />
+                      <span className="nm">vs {e.opp.name}<span className="sub">{[e.date ? new Date(e.date).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' }) : '', e.event].filter(Boolean).join(' · ')}</span></span>
+                      <span className="res"><b style={{ background: e.result === 'W' ? 'var(--win-bg)' : 'var(--rule)', color: e.result === 'W' ? 'var(--lime)' : 'var(--soft)' }}>{e.result}</b>{e.how}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {!done && (A?.winBy || B?.winBy) ? (
               <section className="sec">
                 <H2>How They Win</H2>
                 <div className="card pad">
@@ -3099,7 +3120,7 @@ function FightPage({ id }) {
                 </div>
               </section>
             ) : null}
-            {A || B ? (
+            {!done && (A || B) ? (
               <section className="sec">
                 <H2>Striking &amp; Grappling</H2>
                 <div className="card pad">
@@ -3111,10 +3132,6 @@ function FightPage({ id }) {
                 </div>
               </section>
             ) : null}
-            <section className="sec">
-              <H2>{f.shortName || 'Fight Card'}</H2>
-              <div className="card">{d.card.map((x) => <GameRow key={x.id} g={x} showLg={false} />)}</div>
-            </section>
           </>
         ) : null}
       </Page>

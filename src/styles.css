@@ -1058,3 +1058,10 @@ button.pick.date { cursor: pointer; }
 .evhead b { min-width: 0; }
 .evhead span { white-space: nowrap; }
 .evmeta { margin: 0; padding: 0 14px 10px; background: rgba(255, 255, 255, 0.03); font-size: 12px; font-weight: 700; color: var(--mute); border-bottom: 1px solid var(--rule); }
+.wl { display: inline-flex; gap: 3px; }
+.wl.r { justify-content: flex-end; }
+.wl b { width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font-size: 10px; font-weight: 900; font-style: normal; background: var(--rule); color: var(--soft); }
+.wl b.w { background: var(--win-bg); color: var(--lime); }
+.wl b.l { background: rgba(232, 66, 63, .16); color: #E8423F; }
+.tape .r .wl { display: inline-flex; }
+.fhow { font-size: 12px; font-weight: 800; color: var(--soft); text-align: right; white-space: nowrap; }

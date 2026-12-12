@@ -27,14 +27,15 @@ test('a finished bout reads its method from the feed (Kotko is KO/TKO) and marks
   const [g] = normBouts(ev, 'ufc');
   assert.equal(g.state, 'final');
   assert.equal(g.fight.method, 'KO/TKO');
-  assert.equal(g.statusText, 'Final · KO/TKO R2');
+  assert.equal(g.statusText, 'Final');
+  assert.equal(g.fight.how, 'KO/TKO R2');
   assert.equal(g.home.score, 'W');
   assert.equal(g.away.score, '');
 });
 
 test('a decision has no round in the row', () => {
   const ev = { id: '9', competitions: [bout('1', 1, 2, { state: 'post', aWins: true, period: 3, clock: '5:00', details: ['Unofficial Winner Decision'] })] };
-  assert.equal(normBouts(ev, 'ufc')[0].statusText, 'Final · Decision');
+  assert.equal(normBouts(ev, 'ufc')[0].fight.how, 'Decision');
 });
 
 test('ESPN country codes become emoji flags', async () => {

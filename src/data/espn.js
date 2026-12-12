@@ -469,11 +469,11 @@ export function normBouts(ev, lg) {
     if (state === 'final') { if (away.winner) away.score = 'W'; if (home.winner) home.score = 'W'; }
     return {
       id: `${ev.id}-${comp.id}`, lg, date: comp.date || ev.date || null, state,
-      statusText: state === 'final' ? (when ? `Final · ${when}` : 'Final') : state === 'live' ? [rd, st.displayClock].filter(Boolean).join(' ') || 'Live' : cleanText(type.shortDetail || type.description || ''),
+      statusText: state === 'final' ? 'Final' : state === 'live' ? [rd, st.displayClock].filter(Boolean).join(' ') || 'Live' : cleanText(type.shortDetail || type.description || ''),
       tbd: state === 'pre' && comp.timeValid === false,
       period: st.period || 0, clock: st.displayClock || '', home, away,
       note: [tag, weight].filter(Boolean).join(' · '), tv: normTv(comp), neutral: true, timeouts: null,
-      fight: { event: ev.name || '', shortName: ev.shortName || '', evId: String(ev.id), boutId: String(comp.id), weight, rounds, method, place, total: comps.length, venue: comp.venue?.fullName || ev.venues?.[0]?.fullName || '', city: [comp.venue?.address?.city || ev.venues?.[0]?.address?.city, comp.venue?.address?.state || comp.venue?.address?.country || ev.venues?.[0]?.address?.country].filter(Boolean).join(', ') },
+      fight: { how: when, event: ev.name || '', shortName: ev.shortName || '', evId: String(ev.id), boutId: String(comp.id), weight, rounds, method, place, total: comps.length, venue: comp.venue?.fullName || ev.venues?.[0]?.fullName || '', city: [comp.venue?.address?.city || ev.venues?.[0]?.address?.city, comp.venue?.address?.state || comp.venue?.address?.country || ev.venues?.[0]?.address?.country].filter(Boolean).join(', ') },
     };
   }).filter((g) => g.away.id && g.home.id);
   return out.reverse();
@@ -512,18 +512,43 @@ export function getFighter(id) {
     const winBy = wins > 0 && Number.isFinite(tko) && Number.isFinite(sub) ? { ko: tko / wins, sub: sub / wins, dec: Math.max(0, wins - tko - sub) / wins } : null;
     const g = Object.fromEntries((st.status === 'fulfilled' ? st.value.splits?.categories || [] : []).flatMap((c) => c.stats || []).map((v) => [v.name, Number(v.value)]));
     const num = (k) => (Number.isFinite(g[k]) ? g[k] : null);
-    // Last fight: the newest finished bout in their event log, and whether they won it.
-    let last = null;
+    // Last five fights, newest first: opponent, result, how it ended, and the card.
+    let last5 = [];
     try {
-      const done = (log.status === 'fulfilled' ? log.value.events?.items || [] : []).find((it) => it.played);
-      if (done?.competitor?.$ref) { const c = await get(https(done.competitor.$ref)); last = c.winner === true ? 'Win' : c.winner === false ? 'Loss' : null; }
-    } catch { /* no last fight */ }
+      const done = (log.status === 'fulfilled' ? log.value.events?.items || [] : []).filter((it) => it.played && it.competition?.$ref).slice(0, 5);
+      last5 = (await Promise.all(done.map(async (it) => {
+        try {
+          const c = await get(https(it.competition.$ref));
+          const me = (c.competitors || []).find((k) => String(k.id) === String(id));
+          const op = (c.competitors || []).find((k) => String(k.id) !== String(id));
+          const [oa, st, ev] = await Promise.all([
+            op?.athlete?.$ref ? get(https(op.athlete.$ref)).catch(() => ({})) : {},
+            c.status?.$ref ? get(https(c.status.$ref)).catch(() => ({})) : {},
+            it.event?.$ref ? get(https(it.event.$ref)).catch(() => ({})) : {},
+          ]);
+          const full = oa.displayName || oa.fullName || 'Opponent';
+          const last = String(full).trim().split(/\s+/).slice(-1)[0];
+          const res = st.result || {};
+          const dec = /decision/i.test(res.name || '');
+          const how = cleanText(res.shortDisplayName || res.displayName || '').replace(/^KO\/TKO$/i, 'KO/TKO');
+          const evId = (/events\/(\d+)/.exec(it.event.$ref) || [])[1];
+          return {
+            id: /\/leagues\/ufc\//.test(it.event.$ref) && evId ? `${evId}-${c.id}` : '', date: c.date || null,
+            opp: { id: String(op?.id || ''), name: full, full, abbr: last.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().slice(0, 4), color: teamColor(null, null, full + 'ufc') },
+            result: me?.winner === true ? 'W' : op?.winner === true ? 'L' : 'D',
+            how: [how, how && !dec && st.period ? `R${st.period}` : ''].filter(Boolean).join(' '),
+            event: cleanText(ev.shortName || ev.name || ''),
+          };
+        } catch { return null; }
+      }))).filter(Boolean);
+    } catch { /* no history */ }
+    const last = last5[0] ? ({ W: 'Win', L: 'Loss', D: 'Draw' })[last5[0].result] : null;
     const code = x.citizenshipCountry?.abbreviation || '';
     return {
       id: String(id), nick: cleanText(x.nickname || ''), age: x.age || null,
       height: x.displayHeight || '', weight: x.displayWeight || '', reach: x.displayReach || '', stance: x.stance?.text || '',
       gym: cleanText(x.association?.name || ''), country: x.citizenship || x.flag?.alt || '', flag: flagEmoji(code),
-      record: sum['wins-losses-draws'] || '', winBy, last,
+      record: sum['wins-losses-draws'] || '', winBy, last, last5,
       slpm: num('strikeLPM'), sacc: num('strikeAccuracy'), td: num('takedownAvg'), tdacc: num('takedownAccuracy'), subavg: num('submissionAvg'),
     };
   })();
@@ -551,11 +576,16 @@ async function cardEvent(evId, start) {
 // This year's UFC cards, in order: { id, name, short, start, end }.
 export async function getFightEvents() {
   const data = await get(url(SITE, 'ufc', '/scoreboard'));
-  return (data.leagues?.[0]?.calendar || []).map((c) => {
+  const yr = Number(data.season?.year || data.leagues?.[0]?.season?.year) || new Date().getFullYear();
+  // This season's calendar ends in December: next year's cards come from next season's calendar.
+  let next = [];
+  try { next = (await get(url(SITE, 'ufc', '/scoreboard', { dates: String(yr + 1) }))).leagues?.[0]?.calendar || []; } catch { /* not out yet */ }
+  const seen = new Set();
+  return [...(data.leagues?.[0]?.calendar || []), ...next].map((c) => {
     const name = cleanText(c.label || '');
     const head = name.split(':')[0].trim();
     return { id: (/events\/(\d+)/.exec(c.event?.$ref || '') || [])[1], name, short: /fight night/i.test(head) ? 'Fight Night' : head.replace(/^UFC\s*/i, 'UFC '), start: c.startDate || null, end: c.endDate || null };
-  }).filter((e) => e.id);
+  }).filter((e) => e.id && !seen.has(e.id) && seen.add(e.id)).sort((a, b) => String(a.start).localeCompare(String(b.start)));
 }
 // One whole card: every bout, main event first.
 export async function getFightCard(evId, start) {

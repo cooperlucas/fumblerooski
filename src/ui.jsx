@@ -231,6 +231,7 @@ export function GameRow({ g, showLg = true }) {
         {g.state === 'pre' && !g.tbd && !isNaN(new Date(g.date)) && !sameDay(new Date(g.date), new Date()) ? <span className="gtime">{fmtTime(g.date)}</span> : null}
         {g.down ? <span className={'gdd' + (g.redZone ? ' rz' : '')}><b>{g.down}</b>{g.spot ? <span>{g.spot}</span> : null}</span> : null}
         {g.state !== 'final' && !g.fight && g.tv?.national?.length ? <span className="gtv">{shortTv(g.tv.national[0])}</span> : null}
+        {g.fight?.how && g.state === 'final' ? <span className="fhow">{g.fight.how}</span> : null}
         {g.state === 'final' && !g.fight && !sameDay(new Date(g.date), new Date()) && !isNaN(new Date(g.date)) ? <span className="gdate">{fmtDate(g.date)}</span> : null}
         {showLg ? <LgTag lg={g.lg} /> : null}
       </span>
