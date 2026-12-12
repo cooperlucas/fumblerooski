@@ -1053,3 +1053,8 @@ button.pick.date { cursor: pointer; }
 .split i:first-child { background: #E8423F; transform-origin: left center; }
 .split i:last-child { background: #4C8DF0; transform-origin: right center; }
 .split.none i { background: var(--rule); }
+.evchip b { white-space: nowrap; }
+.evhead { border-bottom: 0; padding-bottom: 2px; }
+.evhead b { min-width: 0; }
+.evhead span { white-space: nowrap; }
+.evmeta { margin: 0; padding: 0 14px 10px; background: rgba(255, 255, 255, 0.03); font-size: 12px; font-weight: 700; color: var(--mute); border-bottom: 1px solid var(--rule); }

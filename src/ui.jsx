@@ -178,7 +178,7 @@ export const Ball = ({ red }) => (
   </svg>
 );
 // Network names short enough for a score row: "ACC Network" reads "ACC Net".
-export const shortTv = (n) => String(n || '').replace(/\bNetwork\b/i, 'Net').replace(/^Big Ten Net$/i, 'BTN').replace(/^Prime Video$/i, 'Prime');
+export const shortTv = (n) => String(n || '').replace(/^Paramount\+$/i, 'P+').replace(/\bNetwork\b/i, 'Net').replace(/^Big Ten Net$/i, 'BTN').replace(/^Prime Video$/i, 'Prime');
 // A team name and its record on one line: the type steps down a little to fit, and wraps only when even that won't do.
 function NameLine({ name, record }) {
   const ref = useRef(null);
@@ -230,8 +230,8 @@ export function GameRow({ g, showLg = true }) {
         {/* A game on another day shows its date up top; the start time goes under it when it is set. */}
         {g.state === 'pre' && !g.tbd && !isNaN(new Date(g.date)) && !sameDay(new Date(g.date), new Date()) ? <span className="gtime">{fmtTime(g.date)}</span> : null}
         {g.down ? <span className={'gdd' + (g.redZone ? ' rz' : '')}><b>{g.down}</b>{g.spot ? <span>{g.spot}</span> : null}</span> : null}
-        {g.state !== 'final' && g.tv?.national?.length ? <span className="gtv">{shortTv(g.tv.national[0])}</span> : null}
-        {g.state === 'final' && !sameDay(new Date(g.date), new Date()) && !isNaN(new Date(g.date)) ? <span className="gdate">{fmtDate(g.date)}</span> : null}
+        {g.state !== 'final' && !g.fight && g.tv?.national?.length ? <span className="gtv">{shortTv(g.tv.national[0])}</span> : null}
+        {g.state === 'final' && !g.fight && !sameDay(new Date(g.date), new Date()) && !isNaN(new Date(g.date)) ? <span className="gdate">{fmtDate(g.date)}</span> : null}
         {showLg ? <LgTag lg={g.lg} /> : null}
       </span>
     </button>

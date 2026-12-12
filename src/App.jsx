@@ -2,7 +2,7 @@ import { FEEDBACK_EMAIL, APP_VERSION } from './config.js';
 import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disableAlerts, syncAlerts, testAlert } from './alerts.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEAGUES, LEAGUE } from './data/leagues.js';
-import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
+import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getFightEvents, getFightCard, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
@@ -215,7 +215,7 @@ function Board({ games, pick, favSet, title }) {
         const list = sortGames(shown.filter((g) => g.lg === l.id && !isFavGame(g, favSet)), favSet);
         return (
           <div className={leagues.length === 1 ? 'card wide' : 'card'} key={l.id}>
-            <button className="lghead" onClick={() => go(`league/${l.id}/scores${l.sport === 'football' ? '' : '/' + ymdOf(new Date([...list].map((g) => g.date).sort()[0]))}`)}><b style={{ color: l.color }}>{l.name}</b><span>{list.length} {list.length === 1 ? 'game' : 'games'} ›</span></button>
+            <button className="lghead" onClick={() => go(`league/${l.id}/scores${l.sport === 'football' ? '' : '/' + ymdOf(new Date([...list].map((g) => g.date).sort()[0]))}`)}><b style={{ color: l.color }}>{l.name}</b><span>{list.length} {l.fight ? (list.length === 1 ? 'fight' : 'fights') : list.length === 1 ? 'game' : 'games'} ›</span></button>
             {list.map((g) => <GameRow key={g.id} g={g} showLg={false} />)}
           </div>
         );
@@ -544,6 +544,50 @@ function LeagueScores({ lg, startDay }) {
   );
 }
 
+/* ---------- UFC: one card at a time, picked by event instead of by date ---------- */
+const evDay = (e) => ymdOf(new Date(e.start));
+function FightSchedule({ startDay }) {
+  const favs = useFavs();
+  const favSet = useMemo(() => new Set(favs.map(favKey)), [favs]);
+  const evq = useQuery('ufc:events', () => getFightEvents(), () => 3600000);
+  const list = evq.data || [];
+  const [picked, setPicked] = useSticky('ufcev', null);
+  // Default: the card that's on now or next up; a link from Scores opens that day's card.
+  const now = Date.now();
+  const dflt = (startDay && list.find((e) => evDay(e) === startDay)) || list.find((e) => Date.parse(e.end || e.start) + 6 * 3600000 > now) || list[list.length - 1];
+  const ev = list.find((e) => e.id === picked) || dflt;
+  const cq = useQuery(ev ? `ufc:card:${ev.id}` : null, () => getFightCard(ev.id, ev.start), (d) => boardRefresh(d));
+  const stripRef = useRef(null);
+  useEffect(() => { stripRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [ev?.id]);
+  if (evq.loading && !evq.data) return <Loading rows={5} />;
+  if (evq.error && !evq.data) return <Problem error={evq.error} retry={evq.reload} />;
+  if (!ev) return <Empty>No UFC cards on the calendar.</Empty>;
+  const c = cq.data;
+  const today = ymdOf(new Date());
+  return (
+    <>
+      <div className="chips" role="group" aria-label="Event" style={{ marginTop: 10 }} ref={stripRef}>
+        {list.map((e) => { const d = new Date(e.start); return (
+          <button key={e.id} className="daychip evchip" aria-pressed={e.id === ev.id} onClick={() => setPicked(e.id)}>
+            <b>{e.short.toUpperCase()}</b>
+            <span>{evDay(e) === today ? 'Tonight' : d.toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>
+          </button>); })}
+      </div>
+      {cq.loading && !c ? <Loading rows={4} /> : cq.error && !c ? <Problem error={cq.error} retry={cq.reload} /> : c ? (
+        <div className="card">
+          <div className="lghead evhead" style={{ cursor: 'default' }}>
+            <b style={{ color: LEAGUE.ufc.color }}>{c.name || ev.name}</b>
+            <span>{c.games.length} {c.games.length === 1 ? 'fight' : 'fights'}</span>
+          </div>
+          <p className="evmeta">{[c.date ? new Date(c.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : '', [c.venue, c.city].filter(Boolean).join(', '), c.tv].filter(Boolean).join(' · ')}</p>
+          {c.games.map((g) => <GameRow key={g.id} g={g} showLg={false} />)}
+        </div>
+      ) : null}
+      {c && !c.games.length ? <Empty>The card for this event isn't out yet.</Empty> : null}
+    </>
+  );
+}
+
 /* ---------- Leagues ---------- */
 // A row you can swipe left to reveal one action (like Mail). A long swipe does it straight away. Tapping anywhere on an
 // open row closes it.
@@ -609,7 +653,7 @@ function Leagues() {
             <SwipeRow key={l.id} id={l.id} open={swiped} setOpen={setSwiped} on={on} label={on ? 'Hide' : 'Show'} sub={on ? 'from Scores' : 'on Scores'} action={() => toggleLeague(l.id)}>
             <button className="lrow" onClick={() => go(`league/${l.id}`)}>
               <span className="blob" aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 12, background: l.color, color: '#0C1124', overflow: 'hidden', fontStretch: l.short.length > 4 ? '100%' : undefined, fontSize: l.short.length > 4 ? 9 : l.short.length > 3 ? 10 : 11 }}>{l.short}</span>
-              <span className="nm">{l.name}<span className="sub">{n ? `${n} ${n === 1 ? 'game' : 'games'} today` : inOffseason(l.id) && (!season || season === 'Regular Season') ? 'Off season' : season || 'No games today'}</span></span>
+              <span className="nm">{l.name}<span className="sub">{n ? `${n} ${l.fight ? (n === 1 ? 'fight' : 'fights') : n === 1 ? 'game' : 'games'} today` : inOffseason(l.id) && (!season || season === 'Regular Season') ? 'Off season' : season || 'No games today'}</span></span>
               {/* Hidden on Scores: a tiny crossed-out eye. Tap it to show the league on Scores again. */}
               {isLeagueOn(l.id, prefs) ? null : (
                 <span className="lhid" role="button" tabIndex={0} aria-label={`${l.name} is hidden on Scores. Show it`} title="Hidden on Scores. Tap to show"
@@ -732,19 +776,19 @@ function LeaguePage({ lg, focus, start, startDay, startTourney, startYr }) {
   }, [st.data, focus]);
   return (
     <>
-      <div className="seg" role="group" aria-label="View">
+      {L.fight ? null : <div className="seg" role="group" aria-label="View">
         <button aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>Schedule</button>
         {L.fight ? null : <button aria-pressed={tab === 'standings'} onClick={() => setTab('standings')}>Standings</button>}
         {L.college ? <button aria-pressed={tab === 'rankings'} onClick={() => setTab('rankings')}>Rankings</button> : null}
         {tourneys.length ? <button aria-pressed={tab === 'bracket'} onClick={() => setTab('bracket')}><em className="bz">BracketZone</em></button> : null}
-      </div>
+      </div>}
       {tab === 'bracket' && tourneys.length ? (
         <>
           <BracketPage key={tid} id={tid} embedded picker={tourneys.length > 1 ? (
             <Picker label="Division" value={tid} onChange={setTid}>{tourneys.map((t) => <option key={t.id} value={t.id}>{t.id === 'cfp' ? 'CFP' : !t.div && t.fetch === 'madness' ? t.name.replace(/^Women's /, '') : (divs.find((d) => d.id === t.div)?.label || t.short) + ' · ' + t.name.replace(/^D-I+\s+|^FCS\s+/, '')}</option>)}</Picker>
           ) : null} />
         </>
-      ) : tab === 'rankings' ? <Rankings lg={lg} focus={focus} /> : tab === 'scores' || L.fight ? <LeagueScores lg={lg} startDay={startDay} /> : (
+      ) : tab === 'rankings' ? <Rankings lg={lg} focus={focus} /> : L.fight ? <FightSchedule startDay={startDay} /> : tab === 'scores' ? <LeagueScores lg={lg} startDay={startDay} /> : (
         (st.loading && !st.data) || hunting ? <>{divPicker}<Loading rows={6} /></> : st.error && !st.data ? <>{divPicker}<Problem error={st.error} retry={st.reload} /></> :
           !st.data.groups.length ? <>{divPicker}<Empty>{divs.length > 1 ? `The scores feed has no ${divs.find((d) => d.id === div)?.label} standings.` : `No standings for ${L.name} right now.`}</Empty></> : (() => {
             const views = [...(st.data.views || [{ id: 'conference', label: 'Conference', groups: st.data.groups }]), ...(cup ? [{ id: 'cup', label: 'NBA Cup', groups: [] }] : [])];

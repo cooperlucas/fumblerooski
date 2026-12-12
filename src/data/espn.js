@@ -531,21 +531,41 @@ export function getFighter(id) {
   p.catch(() => fighterMemo.delete(id));
   return p;
 }
-export async function getFight(id) {
-  const [evId, boutId] = String(id).split('-');
-  // The scoreboard ignores an event id, so find the card's day first, then read that day (or the one before: late cards
-  // start after midnight in UTC).
-  const core = await get(`https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/${evId}`);
-  const t = Date.parse(core.date || '');
+// One card's raw event from the scoreboard. The scoreboard ignores an event id, so read the card's day (or the day before:
+// late cards start after midnight in UTC). start: the card's start time, when the caller already knows it.
+async function cardEvent(evId, start) {
+  let t = Date.parse(start || '');
+  if (!Number.isFinite(t)) {
+    const core = await get(`https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/${evId}`);
+    t = Date.parse(core.date || '');
+  }
   if (!Number.isFinite(t)) throw new FeedError('That card is not in the feed.', 404);
   const dayOf = (ms) => { const d = new Date(ms); return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`; };
-  let ev = null;
-  for (const ms of [t, t - 864e5]) {
+  for (const ms of [t, t - 864e5, t + 864e5]) {
     const data = await get(url(SITE, 'ufc', '/scoreboard', { dates: dayOf(ms) }));
-    ev = (data.events || []).find((e) => String(e.id) === evId);
-    if (ev) break;
+    const ev = (data.events || []).find((e) => String(e.id) === String(evId));
+    if (ev) return ev;
   }
-  if (!ev) throw new FeedError('That card is not in the feed.', 404);
+  throw new FeedError('That card is not in the feed.', 404);
+}
+// This year's UFC cards, in order: { id, name, short, start, end }.
+export async function getFightEvents() {
+  const data = await get(url(SITE, 'ufc', '/scoreboard'));
+  return (data.leagues?.[0]?.calendar || []).map((c) => {
+    const name = cleanText(c.label || '');
+    const head = name.split(':')[0].trim();
+    return { id: (/events\/(\d+)/.exec(c.event?.$ref || '') || [])[1], name, short: /fight night/i.test(head) ? 'Fight Night' : head.replace(/^UFC\s*/i, 'UFC '), start: c.startDate || null, end: c.endDate || null };
+  }).filter((e) => e.id);
+}
+// One whole card: every bout, main event first.
+export async function getFightCard(evId, start) {
+  const ev = await cardEvent(evId, start);
+  const bouts = normBouts(ev, 'ufc');
+  return { id: String(evId), name: ev.name || '', short: ev.shortName || '', date: ev.date || null, venue: bouts[0]?.fight.venue || '', city: bouts[0]?.fight.city || '', tv: bouts.find((b) => b.tv?.national?.length)?.tv.national[0] || '', games: bouts };
+}
+export async function getFight(id) {
+  const [evId, boutId] = String(id).split('-');
+  const ev = await cardEvent(evId);
   const bouts = normBouts(ev, 'ufc');
   const game = bouts.find((g) => g.fight.boutId === boutId);
   if (!game) throw new FeedError('That fight is not on the card.', 404);
