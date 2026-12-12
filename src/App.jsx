@@ -3096,23 +3096,6 @@ function FightPage({ id }) {
                 </div>
               </section>
             ) : null}
-            {!done && (A?.last5?.length || B?.last5?.length) ? (
-              <section className="sec">
-                <H2>Last Five Fights</H2>
-                <div className="seg" role="group" aria-label="Fighter" style={{ marginBottom: 10 }}>
-                  {[[g.away, A], [g.home, B]].filter(([, t]) => t?.last5?.length).map(([t]) => <button key={t.id} aria-pressed={(l5 || (A?.last5?.length ? g.away.id : g.home.id)) === t.id} onClick={() => setL5(t.id)}>{last(t)}</button>)}
-                </div>
-                <div className="card">
-                  {(((l5 || (A?.last5?.length ? g.away.id : g.home.id)) === g.away.id ? A : B)?.last5 || []).map((e, k) => (
-                    <button key={e.id || k} className="lrow" onClick={() => e.id && go(`game/ufc/${e.id}`)} disabled={!e.id}>
-                      <Blob team={e.opp} />
-                      <span className="nm">vs {e.opp.name}<span className="sub">{[e.date ? new Date(e.date).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' }) : '', e.event].filter(Boolean).join(' · ')}</span></span>
-                      <span className="res"><b style={{ background: e.result === 'W' ? 'var(--win-bg)' : 'var(--rule)', color: e.result === 'W' ? 'var(--lime)' : 'var(--soft)' }}>{e.result}</b>{e.how}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ) : null}
             {!done && (A?.winBy || B?.winBy) ? (
               <section className="sec">
                 <H2>How They Win</H2>
@@ -3131,6 +3114,23 @@ function FightPage({ id }) {
                   <Duel i={2} label="Takedowns" sub="per 15 min" a={A?.td} b={B?.td} fmt={rateTxt} />
                   <Duel i={3} label="Takedown accuracy" a={A?.tdacc} b={B?.tdacc} fmt={pctTxt} scale={100} />
                   <Duel i={4} label="Sub attempts" sub="per 15 min" a={A?.subavg} b={B?.subavg} fmt={rateTxt} />
+                </div>
+              </section>
+            ) : null}
+            {!done && (A?.last5?.length || B?.last5?.length) ? (
+              <section className="sec">
+                <H2>Last Five Fights</H2>
+                <div className="seg" role="group" aria-label="Fighter" style={{ marginBottom: 10 }}>
+                  {[[g.away, A], [g.home, B]].filter(([, t]) => t?.last5?.length).map(([t]) => <button key={t.id} aria-pressed={(l5 || (A?.last5?.length ? g.away.id : g.home.id)) === t.id} onClick={() => setL5(t.id)}>{last(t)}</button>)}
+                </div>
+                <div className="card">
+                  {(((l5 || (A?.last5?.length ? g.away.id : g.home.id)) === g.away.id ? A : B)?.last5 || []).map((e, k) => (
+                    <button key={e.id || k} className="lrow" onClick={() => e.id && go(`game/ufc/${e.id}`)} disabled={!e.id}>
+                      <Blob team={e.opp} />
+                      <span className="nm">vs {e.opp.name}<span className="sub">{[e.date ? new Date(e.date).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' }) : '', e.event].filter(Boolean).join(' · ')}</span></span>
+                      <span className="res"><b style={{ background: e.result === 'W' ? 'var(--win-bg)' : 'var(--rule)', color: e.result === 'W' ? 'var(--lime)' : 'var(--soft)' }}>{e.result}</b>{e.how}</span>
+                    </button>
+                  ))}
                 </div>
               </section>
             ) : null}
