@@ -3037,6 +3037,7 @@ function FightPage({ id }) {
                 </span>
                 <LgTag lg="ufc" />
               </div>
+              <ShareGame g={g} lg="ufc" />
               <p className="fnote">{[f.place === 0 ? 'Main Event' : f.place === 1 ? 'Co-Main' : '', f.weight, `${f.rounds} Rounds`].filter(Boolean).join(' · ')}</p>
               <div className="grid">
                 {[[g.away, A], null, [g.home, B]].map((x, i) => x ? (
@@ -3725,7 +3726,7 @@ function ShareGame({ g, lg }) {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* nothing to do */ }
   };
   return (
-    <button className="bshare" onClick={share} aria-label="Share this game">
+    <button className="bshare" onClick={share} aria-label={g.fight ? 'Share this fight' : 'Share this game'}>
       {copied ? <span className="bcopied">Link copied</span> : null}
       <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" /><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" /></svg>
     </button>
