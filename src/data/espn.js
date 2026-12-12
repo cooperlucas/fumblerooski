@@ -637,7 +637,9 @@ export async function getFight(id) {
   if (!game) throw new FeedError('That fight is not on the card.', 404);
   // Judges' cards, when the feed has them: one score per round per fighter.
   const raw = (ev.competitions || []).find((c) => String(c.id) === boutId);
-  const cards = (raw?.competitors || []).map((c) => ({ id: String(c.id), total: c.linescores?.[0]?.displayValue || '', rounds: (c.linescores?.[0]?.linescores || []).map((x) => String(x.displayValue)) }));
+  // In corner order (red, then blue), to match the sides of the page; the feed doesn't keep that order.
+  const corner = [game.away.id, game.home.id];
+  const cards = [...(raw?.competitors || [])].sort((x, y) => corner.indexOf(String(x.id)) - corner.indexOf(String(y.id))).map((c) => ({ id: String(c.id), total: c.linescores?.[0]?.displayValue || '', rounds: (c.linescores?.[0]?.linescores || []).map((x) => String(x.displayValue)) }));
   // The fight's own numbers, once it has started: strikes, takedowns, control. The feed only has them for the whole fight.
   let stats = null;
   if (game.state !== 'pre') {
@@ -1915,14 +1917,15 @@ export async function searchPlayers(text) {
     if (it.type && it.type !== 'player') continue;
     const slug = typeof it.league === 'string' ? it.league : it.league?.slug || it.defaultLeagueSlug || '';
     const num = /~l:(\d+)/.exec(String(it.uid || ''))?.[1];
-    const lg = LEAGUES.find((l) => l.slug === slug)?.id || LEAGUE_NUM[num];
+    // Fighters come back with the MMA sport (s:3301) and no league; their pages live under UFC.
+    const lg = LEAGUES.find((l) => l.slug === slug)?.id || LEAGUE_NUM[num] || (/^s:3301~/.test(String(it.uid || '')) ? 'ufc' : null);
     const id = String(it.id ?? /~a:(\d+)/.exec(String(it.uid || ''))?.[1] ?? '');
     if (!lg || !id || seen.has(lg + id)) continue;
     seen.add(lg + id);
     const rel = (it.teamRelationships || [])[0];
     const tm = rel?.core?.id ? normTeam(rel.core, lg) : null;
-    out.push({ id, lg, name: cleanText(it.displayName || it.name || ''), team: cleanText(rel?.displayName || rel?.core?.displayName || it.subtitle || it.description || ''),
-      jersey: String(it.jersey ?? '').replace(/[^\d]/g, '').slice(0, 2), color: tm?.color || '', pos: String(it.position?.abbreviation || it.position?.name || '').slice(0, 3) });
+    out.push({ id, lg, name: cleanText(it.displayName || it.name || ''), team: lg === 'ufc' ? 'Fighter' : cleanText(rel?.displayName || rel?.core?.displayName || it.subtitle || it.description || ''),
+      jersey: lg === 'ufc' ? cleanText(it.displayName || '').split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() : String(it.jersey ?? '').replace(/[^\d]/g, '').slice(0, 2), color: lg === 'ufc' ? LEAGUE.ufc.color : tm?.color || '', pos: String(it.position?.abbreviation || it.position?.name || '').slice(0, 3) });
   }
   return out.filter((p) => p.name);
 }
