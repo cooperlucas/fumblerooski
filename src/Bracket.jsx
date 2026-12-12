@@ -228,9 +228,12 @@ export function BracketPage({ id, embedded, picker }) {
   const heads = useRef(null);
   const Y0 = 8; // space above the first box (its time label sits in the layout's own top margin)
   const [at, setAt] = useState(0);
+  const [atTab, setAtTab] = useState(0);
+  const rail = useRef(null);
+  useEffect(() => { rail.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [atTab]);
   // Open on the round before the one being played, so the results lead into what's next.
   const startCol = b ? Math.max(0, b.current - (b.rounds[b.current]?.games.some((g) => g.state !== 'pre') ? 0 : 1)) : 0;
-  useEffect(() => { const el = scroller.current; if (el && L) { const c = Math.max(0, startCol - off); el.scrollLeft = L.cols[c].x - d.pad; if (heads.current) heads.current.style.transform = `translateX(${-el.scrollLeft}px)`; setAt(c + off); } }, [!!L, wide, yr, !!b]);
+  useEffect(() => { const el = scroller.current; if (el && L) { const c = Math.max(0, startCol - off); el.scrollLeft = L.cols[c].x - d.pad; if (heads.current) heads.current.style.transform = `translateX(${-el.scrollLeft}px)`; setAt(c + off); setAtTab(c + (off ? 1 : 0)); } }, [!!L, wide, yr, !!b]);
   // Just opened the play-in round: show it.
   useEffect(() => { const el = scroller.current; if (ffOn && el) { el.scrollLeft = 0; if (heads.current) heads.current.style.transform = 'translateX(0px)'; setAt(0); } }, [ffOn]);
   useEffect(() => { if (b) ensureColors(b.teams.map((x) => x.team), 48); }, [b]);
@@ -249,10 +252,14 @@ export function BracketPage({ id, embedded, picker }) {
   if (q.loading && !b) return <>{top}<Loading rows={6} /></>;
   if (q.error && !b) return <>{top}<Problem error={q.error} retry={q.reload} /></>;
   if (!b.rounds.some((r) => r.games.length)) return <>{top}<Empty>{yr || !live0 ? `No ${t0.name} games from ${yearLabel(t0, yr || def)} in the feed.` : `The ${t0.name} bracket is not out yet. It fills in here once the matchups are set.`}</Empty></>;
+  // A folded bracket gets every round on both sides of the rail: R1 ... SF, Final, SF ... R1.
+  const tabs = L.mirrored ? [...(off ? [{ i: 0 }] : []), ...L.heads.map((h) => ({ i: h.i + off, x: h.x }))] : b.rounds.map((_, i) => ({ i }));
+  const jumpX = (x, k) => { scroller.current?.scrollTo({ left: x - d.pad, behavior: 'smooth' }); setAtTab(k); };
   const jump = (i) => { if (i < off) { setFfOn(true); return; } scroller.current?.scrollTo({ left: L.cols[i - off].x - d.pad, behavior: 'smooth' }); setAt(i); };
   const onScroll = () => {
     if (heads.current) heads.current.style.transform = `translateX(${-scroller.current.scrollLeft}px)`;
-    const x = scroller.current.scrollLeft + d.pad; let best = L.heads[0]; L.heads.forEach((h) => { if (Math.abs(h.x - x) < Math.abs(best.x - x)) best = h; }); if (best.i + off !== at) setAt(best.i + off); };
+    const el = scroller.current, x = el.scrollLeft + d.pad; let best = L.heads[0]; L.heads.forEach((h) => { if (Math.abs(h.x - x) < Math.abs(best.x - x)) best = h; });
+    if (el.scrollLeft >= el.scrollWidth - el.clientWidth - 2) best = L.heads[L.heads.length - 1]; // all the way over: the last column is on screen, if not at the left edge if (best.i + off !== at) setAt(best.i + off); const k = L.heads.indexOf(best) + (off ? 1 : 0); if (L.mirrored && k !== atTab) setAtTab(k); };
   const live = b.rounds.some((r) => r.games.some((g) => g.state === 'live'));
   const alive = b.teams.filter((x) => !x.out), out = b.teams.filter((x) => x.out);
   const last = b.rounds.length - 1, lastCol = L.cols.length - 1;
@@ -260,12 +267,14 @@ export function BracketPage({ id, embedded, picker }) {
   return (
     <div className="bk">
       {top}
-      <div className="bkrail" role="tablist" aria-label="Rounds">
-        {b.rounds.map((r, i) => {
+      <div className={'bkrail' + (L.mirrored ? ' mir' : '')} role="tablist" aria-label="Rounds" ref={rail}>
+        {tabs.map((tb, k) => {
+          const r = b.rounds[tb.i];
           const st = roundState(r);
+          const on = L.mirrored ? k === atTab : tb.i === at;
           return (
-            <button key={i} role="tab" aria-selected={i === at} className={'rr' + (i === at ? ' on' : '') + (st === 'live' ? ' live' : '')} onClick={() => jump(i)}>
-              <b>{railName(r.name, i === last)}</b><span>{r.games[0] ? dayOf(r.games[0].date) : ' '}</span>
+            <button key={k} role="tab" aria-selected={on} className={'rr' + (on ? ' on' : '') + (st === 'live' ? ' live' : '')} onClick={() => (tb.x != null ? jumpX(tb.x, k) : jump(tb.i))}>
+              <b>{railName(r.name, tb.i === last)}</b><span>{r.games[0] ? dayOf(r.games[0].date) : ' '}</span>
             </button>
           );
         })}
