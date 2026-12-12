@@ -1071,11 +1071,11 @@ button.pick.date { cursor: pointer; }
 .board.fight .fhero h2 { margin: 0; font-stretch: 112%; font-style: italic; font-weight: 900; font-size: 26px; line-height: 1.05; text-shadow: 1px 1px 0 #0C1124; color: #fff; }
 .board.fight .fhero .nick { display: block; font-size: 12px; font-weight: 700; font-style: italic; color: rgba(255,255,255,.8); }
 .board.fight .fhero .frec { margin: 6px 0 0; font-size: 13px; font-weight: 800; color: #fff; }
-.card.pad > .kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 14px; }
-.kv + .kv { border-top: 1px solid var(--rule); }
-.kv:first-child { padding-top: 0; }
-.card.pad > .kv span { color: var(--mute); font-weight: 700; font-size: 13px; }
-.kv b { font-weight: 800; text-align: right; }
+.fkv { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 14px; }
+.fkv + .fkv { border-top: 1px solid var(--rule); }
+.fkv:first-child { padding-top: 0; }
+.fkv span { color: var(--mute); font-weight: 700; font-size: 13px; }
+.fkv b { font-weight: 800; text-align: right; }
 .mrow { display: grid; grid-template-columns: 1fr repeat(3, 64px); align-items: center; gap: 6px; padding: 10px 0; }
 .mrow + .mrow { border-top: 1px solid var(--rule); }
 .mrow:first-child { padding-top: 0; }

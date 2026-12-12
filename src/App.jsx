@@ -3197,14 +3197,14 @@ function FighterPage({ id }) {
             {kv.length ? (
               <section className="sec">
                 <H2>Profile</H2>
-                <div className="card pad">{kv.map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v}</b></div>)}</div>
+                <div className="card pad">{kv.map(([k, v]) => <div className="fkv" key={k}><span>{k}</span><b>{v}</b></div>)}</div>
               </section>
             ) : null}
             {[f.slpm, f.sacc, f.td, f.tdacc, f.subavg].some((v) => v != null) ? (
               <section className="sec">
                 <H2>Career Rates</H2>
                 <div className="card pad">
-                  {[['Strikes landed per min', rateTxt(f.slpm)], ['Striking accuracy', pctTxt(f.sacc)], ['Takedowns per 15 min', rateTxt(f.td)], ['Takedown accuracy', pctTxt(f.tdacc)], ['Sub attempts per 15 min', rateTxt(f.subavg)]].filter(([, v]) => v).map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v}</b></div>)}
+                  {[['Strikes landed per min', rateTxt(f.slpm)], ['Striking accuracy', pctTxt(f.sacc)], ['Takedowns per 15 min', rateTxt(f.td)], ['Takedown accuracy', pctTxt(f.tdacc)], ['Sub attempts per 15 min', rateTxt(f.subavg)]].filter(([, v]) => v).map(([k, v]) => <div className="fkv" key={k}><span>{k}</span><b>{v}</b></div>)}
                 </div>
               </section>
             ) : null}
