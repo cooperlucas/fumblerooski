@@ -98,7 +98,7 @@ export function layoutTree(b, d) {
   let base = 0; S.forEach((s, i) => { if (s === most) base = i; });
   const cols = b.rounds.map((r, i) => ({ r, x: d.pad + i * (d.colW + d.gapX), items: [] }));
   const where = new Map(); // game id -> { c, col }
-  const place = (i, g, c0) => { const c = Math.round(c0); cols[i].items.push({ g, c }); if (g) where.set(g.id, { c, col: i }); }; // whole pixels: crisp lines
+  const place = (i, g, c0) => { const c = Math.round(c0); const it = { g, c }; cols[i].items.push(it); if (g) where.set(g.id, { c, col: i, it }); }; // whole pixels: crisp lines
   // the spine
   for (let k = 0; k < S[base]; k++) place(base, b.rounds[base].games[k] || null, top + d.label + k * d.pitch + boxH / 2);
   // earlier rounds, level with the game they feed
@@ -151,12 +151,40 @@ export function layoutTree(b, d) {
     if (i === 0) return;
     const x2 = col.x;
     const feeders = it.g && !(b.t.reseed || []).includes(i) ? ['away', 'home'].map((sd) => it.g.from[sd]).filter(Boolean).map((id) => ({ id, ...where.get(id) })).filter((f) => f.col != null) : [];
-    if (feeders.length) feeders.forEach((f) => lines.push({ x1: cols[f.col].x + d.colW, y1: f.c, x2, y2: f.level ? f.c : it.c, from: f.id, to: it.g.id }));
-    else if (i <= base && cols[i - 1].items.some((p) => p.to === it)) cols[i - 1].items.filter((p) => p.to === it).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: p.c, from: p.g?.id, to: it.g?.id }));
-    else if (i > base && !(b.t.reseed || []).includes(i)) [cols[i - 1].items[2 * k], cols[i - 1].items[2 * k + 1]].filter(Boolean).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: it.c, from: p.g?.id, to: it.g?.id }));
+    if (feeders.length) feeders.forEach((f) => lines.push({ x1: cols[f.col].x + d.colW, y1: f.c, x2, y2: f.level ? f.c : it.c, from: f.id, to: it.g.id, fi: f.it, ti: it, lv: !!f.level }));
+    else if (i <= base && cols[i - 1].items.some((p) => p.to === it)) cols[i - 1].items.filter((p) => p.to === it).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: p.c, from: p.g?.id, to: it.g?.id, fi: p, ti: it, lv: true }));
+    else if (i > base && !(b.t.reseed || []).includes(i)) [cols[i - 1].items[2 * k], cols[i - 1].items[2 * k + 1]].filter(Boolean).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: it.c, from: p.g?.id, to: it.g?.id, fi: p, ti: it, lv: false }));
   }));
+  cols.forEach((col) => col.items.forEach((it) => { it.x = col.x; }));
   const height = Math.max(...cols.flatMap((c) => c.items.map((x) => x.c + boxH / 2))) + 16;
-  return { cols, lines, width: cols[cols.length - 1].x + d.colW + d.pad, height, boxH };
+  return { cols, lines, width: cols[cols.length - 1].x + d.colW + d.pad, height, boxH, heads: cols.map((c, i) => ({ x: c.x, i })) };
+}
+
+// A big bracket (32 teams and up) folded in half: the top half reads left to right, the bottom half right to left, and
+// the title game sits in the middle where they meet. Half as tall, so a lot less scrolling down.
+export function mirrorTree(L, d) {
+  const last = L.cols.length - 1;
+  if (last < 2) return L;
+  const fin = L.cols[last].items[0], semis = L.cols[last - 1].items;
+  if (!fin || semis.length !== 2) return L;
+  const step = d.colW + d.gapX, boxH = L.boxH;
+  const split = (semis[0].c + semis[1].c) / 2;
+  const dy = semis[0].c - semis[1].c; // lifts the bottom half level with the top
+  const right = new Set();
+  L.cols.forEach((col, i) => col.items.forEach((it) => {
+    if (i === last) { it.x = d.pad + last * step; it.c = semis[0].c; return; }
+    if (it.c > split) { right.add(it); it.c += dy; it.x = d.pad + (2 * last - i) * step; } else it.x = d.pad + i * step;
+  }));
+  // Nothing above the first row.
+  const all = L.cols.flatMap((c) => c.items);
+  const lift = Math.min(...all.map((it) => it.c)) - (d.top + d.label + boxH / 2);
+  if (lift > 0) all.forEach((it) => { it.c -= lift; });
+  const lines = L.lines.filter((ln) => ln.fi && ln.ti).map((ln) => {
+    const ltr = ln.fi.x < ln.ti.x;
+    return { ...ln, x1: ltr ? ln.fi.x + d.colW : ln.fi.x, y1: ln.fi.c, x2: ltr ? ln.ti.x : ln.ti.x + d.colW, y2: ln.lv ? ln.fi.c : ln.ti.c };
+  });
+  const heads = [...L.cols.map((c, i) => ({ x: d.pad + i * step, i })), ...L.cols.slice(0, last).map((c, i) => ({ x: d.pad + (2 * last - i) * step, i, mirror: true })).reverse()];
+  return { ...L, lines, heads, mirrored: true, width: d.pad * 2 + (2 * last + 1) * d.colW + 2 * last * d.gapX, height: Math.max(...all.map((it) => it.c + boxH / 2)) + 16, right };
 }
 
 export function BracketPage({ id, embedded, picker }) {
@@ -189,7 +217,13 @@ export function BracketPage({ id, embedded, picker }) {
   useEffect(() => { setFfOn(false); }, [yr]);
   const off = b && !ffOn && b.rounds.length > 2 && /^(first four|opening round)$/i.test(b.rounds[0].name) ? 1 : 0;
   const bv = useMemo(() => (b && off ? { ...b, rounds: b.rounds.slice(off).map((r, i) => ({ ...r, i })) } : b), [b, off]);
-  const L = useMemo(() => (bv && bv.rounds.length ? layoutTree(bv, d) : null), [bv, wide]);
+  // 32 teams and up: fold it so the title game sits in the middle.
+  const L = useMemo(() => {
+    if (!bv || !bv.rounds.length) return null;
+    const lt = layoutTree(bv, d);
+    const most = Math.max(...bv.rounds.map((r) => Math.max(r.slots || 0, r.games.length)));
+    return most >= 16 ? mirrorTree(lt, d) : lt;
+  }, [bv, wide]);
   const scroller = useRef(null);
   const heads = useRef(null);
   const Y0 = 8; // space above the first box (its time label sits in the layout's own top margin)
@@ -218,7 +252,7 @@ export function BracketPage({ id, embedded, picker }) {
   const jump = (i) => { if (i < off) { setFfOn(true); return; } scroller.current?.scrollTo({ left: L.cols[i - off].x - d.pad, behavior: 'smooth' }); setAt(i); };
   const onScroll = () => {
     if (heads.current) heads.current.style.transform = `translateX(${-scroller.current.scrollLeft}px)`;
-    const x = scroller.current.scrollLeft + d.pad; let best = 0; L.cols.forEach((c, i) => { if (Math.abs(c.x - x) < Math.abs(L.cols[best].x - x)) best = i; }); if (best + off !== at) setAt(best + off); };
+    const x = scroller.current.scrollLeft + d.pad; let best = L.heads[0]; L.heads.forEach((h) => { if (Math.abs(h.x - x) < Math.abs(best.x - x)) best = h; }); if (best.i + off !== at) setAt(best.i + off); };
   const live = b.rounds.some((r) => r.games.some((g) => g.state === 'live'));
   const alive = b.teams.filter((x) => !x.out), out = b.teams.filter((x) => x.out);
   const last = b.rounds.length - 1, lastCol = L.cols.length - 1;
@@ -251,10 +285,11 @@ export function BracketPage({ id, embedded, picker }) {
       {/* Round headers stay on screen while you scroll down; they slide sideways with the bracket. */}
       <div className="bkheads">
         <div className="bkheadsin" ref={heads} style={{ width: L.width }}>
-          {L.cols.map((c, i) => {
+          {L.heads.map(({ x, i, mirror }) => {
+            const c = L.cols[i];
             const st = roundState(c.r);
             return (
-              <div key={i} className="bkch" style={{ left: c.x, width: d.colW }}>
+              <div key={i + (mirror ? 'm' : '')} className={'bkch' + (mirror ? ' mir' : '') + (L.mirrored && i === lastCol ? ' mid' : '')} style={{ left: x, width: d.colW }}>
                 {i === lastCol ? (t.rounds[last].toUpperCase()) : c.r.name.toUpperCase()}
                 {t.series?.[i + off] ? <span className="bo">Best of {t.series[i + off]}{st === 'final' ? ' · Final' : ''}{st === 'live' ? <b className="lvb"> · Live</b> : ''}</span>
                   : st === 'tbd' && (t.reseed || []).includes(i + off) ? <i>RESEEDED</i> : st === 'final' ? <i>FINAL</i> : st === 'live' ? <i className="lv">LIVE</i> : st === 'pre' ? <i className="up">{span(c.r)}</i> : null}
@@ -273,7 +308,7 @@ export function BracketPage({ id, embedded, picker }) {
               return <path key={k} d={`M${ln.x1} ${ln.y1 + 0.5} H${mx} V${ln.y2 + 0.5} H${ln.x2}`} className={on ? 'on' : undefined} />;
             })}
           </svg>
-          {t.seeded ? (() => {
+          {t.seeded && !L.mirrored ? (() => {
             // Conference labels at the top of each group in the widest round.
             const S = bv.rounds.map((r) => Math.max(r.slots, r.games.length)); let sp = 0; S.forEach((n, i) => { if (n === Math.max(...S)) sp = i; });
             const per = S[sp] / t.seeded.length;
@@ -287,7 +322,7 @@ export function BracketPage({ id, embedded, picker }) {
             return t.seeded.map((grp, gi) => { const it = L.cols[sp].items[gi * per]; return it && nameOf(gi) ? <div key={gi} className="bkgrp" style={{ left: L.cols[sp].x, top: Y0 + it.c - L.boxH / 2 - d.label - 2 }}>{nameOf(gi)}</div> : null; });
           })() : null}
           {L.cols.map((c, i) => c.items.map((it, k) => (
-            <Match key={i + ':' + k} g={it.g} adv={it.adv} multi={roundDays(c.r).length > 1} x={c.x} y={Y0 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === lastCol ? b.champion : null} />
+            <Match key={i + ':' + k} g={it.g} adv={it.adv} multi={roundDays(c.r).length > 1} mir={!!L.right?.has(it)} x={it.x ?? c.x} y={Y0 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === lastCol ? b.champion : null} />
           )))}
         </div>
       </div>
@@ -311,7 +346,7 @@ function FitName({ children, className = 'nm' }) {
   return <span ref={ref} className={className} style={fs ? { fontSize: fs } : undefined}>{children}</span>;
 }
 
-function Match({ g, adv, multi, x, y, w, label, on, follow, champ }) {
+function Match({ g, adv, multi, x, y, w, label, on, follow, champ, mir }) {
   const style = { left: x, top: y, width: w };
   if (!g || (!realTeam(g.away) && !realTeam(g.home))) {
     const row = (tm) => (tm ? (
