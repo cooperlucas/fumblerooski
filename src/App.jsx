@@ -55,7 +55,7 @@ export default function App() {
   else if (name === 'league' && LEAGUE[a]) { title = LEAGUE[a].name; tab = 'leagues'; body = <LeaguePage key={a + (b || '') + (c || '')} lg={a} focus={b === 'scores' || b === 'standings' || b === 'bracket' ? undefined : b} start={b === 'scores' || b === 'standings' || b === 'bracket' ? b : undefined} startTourney={b === 'bracket' ? c : undefined} startYr={b && b !== 'scores' && b !== 'standings' && b !== 'bracket' && /^\d{4}$/.test(c || '') ? Number(c) : null} startDay={b === 'scores' && /^\d{8}$/.test(c || '') ? c : undefined} />; }
   else if (name === 'team' && LEAGUE[a] && b) { tab = 'leagues'; body = <TeamPage key={a + b + (c || '')} lg={a} id={b} season={/^\d{4}$/.test(c || '') ? Number(c) : null} />; }
   else if (name === 'leaders' && LEAGUE[a] && b) { tab = 'stats'; body = <LeaderPage key={a + b + (c || '') + (e4 || '')} lg={a} cat={b} focus={c} season={/^\d{4}$/.test(e4 || '') ? Number(e4) : null} />; }
-  else if (name === 'player' && LEAGUE[a] && b) { tab = 'leagues'; body = <PlayerPage key={a + b + (c || '')} lg={a} id={b} season={/^\d{4}$/.test(c || '') ? c : ''} />; }
+  else if (name === 'player' && LEAGUE[a] && b) { tab = 'leagues'; body = LEAGUE[a].fight ? <FighterPage key={a + b} id={b} /> : <PlayerPage key={a + b + (c || '')} lg={a} id={b} season={/^\d{4}$/.test(c || '') ? c : ''} />; }
   else if (name === 'game' && LEAGUE[a] && b) { tab = ''; body = LEAGUE[a].fight ? <FightPage key={a + b} id={b} /> : <GamePage key={a + b} lg={a} id={b} />; }
   else if (name === 'replay' && LEAGUE[a] && b) { tab = ''; body = <ReplayPage key={a + b} lg={a} id={b} start={Number(c) || 0} />; }
   else if (name === 'bracket' && TOURNEYS_ALL.some((x) => x.id === a)) { const t = TOURNEYS_ALL.find((x) => x.id === a); title = LEAGUE[t.lg].name; tab = 'leagues'; body = <LeaguePage key={'b' + a} lg={t.lg} start="bracket" startTourney={a} />; }
@@ -3041,7 +3041,7 @@ function FightPage({ id }) {
               <p className="fnote">{[f.place === 0 ? 'Main Event' : f.place === 1 ? 'Co-Main' : '', f.weight, `${f.rounds} Rounds`].filter(Boolean).join(' · ')}</p>
               <div className="grid">
                 {[[g.away, A], null, [g.home, B]].map((x, i) => x ? (
-                  <div key={x[0].id} className="tm" style={done && win && win !== x[0] ? { opacity: 0.55 } : undefined}>
+                  <button key={x[0].id} className="tm" onClick={() => go(`player/ufc/${x[0].id}`)} aria-label={`Open ${x[0].full}`} style={done && win && win !== x[0] ? { opacity: 0.55 } : undefined}>
                     <span style={{ display: 'inline-flex', borderRadius: 16, boxShadow: '0 0 0 2px #fff, 3px 3px 0 2px #0C1124' }}><Blob team={x[0]} size={58} radius={16} /></span>
                     <span className="fn">{first(x[0])}</span>
                     <span className="nm">{last(x[0])}</span>
@@ -3049,7 +3049,7 @@ function FightPage({ id }) {
                     <span className="rc">{x[0].record}</span>
                     {x[1]?.country || x[0].country ? <span className="ctry">{x[1]?.flag || x[0].flag ? <b aria-hidden="true">{x[1]?.flag || x[0].flag}</b> : null}{x[1]?.country || x[0].country}</span> : null}
                     {done && win === x[0] ? <span className="wn">WINNER</span> : null}
-                  </div>
+                  </button>
                 ) : <div key="s" className="when">{live ? <span style={{ fontSize: 22 }}>{g.statusText}</span> : 'VS'}</div>)}
               </div>
               {done ? <p className="fres">{win ? `${win.full} by ${f.method || 'decision'}${!/decision/i.test(f.method || '') && g.period ? ` · R${g.period}${g.clock && g.clock !== '-' ? ' ' + g.clock : ''}` : ''}` : (f.method || 'Final')}</p> : null}
@@ -3093,7 +3093,7 @@ function FightPage({ id }) {
               <section className="sec">
                 <H2>Tale of the Tape</H2>
                 <div className="card pad">
-                  <div className="tape head"><span className="l red">{last(g.away)}</span><span className="k" /><span className="r blue">{last(g.home)}</span></div>
+                  <div className="tape head"><button className="l red plain" onClick={() => go(`player/ufc/${g.away.id}`)}>{last(g.away)}</button><span className="k" /><button className="r blue plain" onClick={() => go(`player/ufc/${g.home.id}`)}>{last(g.home)}</button></div>
                   {tape.map(([k, x, y]) => <div className="tape" key={k}><span className="l">{x || '–'}</span><span className="k">{k}</span><span className="r">{y || '–'}</span></div>)}
                 </div>
               </section>
@@ -3134,6 +3134,84 @@ function FightPage({ id }) {
                     </button>
                   ))}
                 </div>
+              </section>
+            ) : null}
+          </>
+        ) : null}
+      </Page>
+    </>
+  );
+}
+// A fighter's own page: who they are, how they win and lose, their career rates, the next fight and their recent fights.
+function FighterPage({ id }) {
+  const q = useQuery(`fighter:${id}`, () => getFighter(id, 10), () => 600000);
+  const f = q.data;
+  const parts = String(f?.full || '').split(/\s+/);
+  const kv = f ? [['Age', f.age], ['Height', f.height], ['Weight', f.weight], ['Reach', f.reach], ['Style', f.style], ['Stance', f.stance], ['Gym', f.gym]].filter(([, v]) => v) : [];
+  const me = f ? { id: f.id, abbr: (parts.slice(-1)[0] || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().slice(0, 4), color: LEAGUE.ufc.color, name: f.full } : null;
+  const Row = ({ e }) => (
+    <button className="lrow" onClick={() => e.id && go(`game/ufc/${e.id}`)} disabled={!e.id}>
+      <Blob team={e.opp} />
+      <span className="nm">vs {e.opp.name}<span className="sub">{[e.date ? new Date(e.date).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' }) : '', e.event].filter(Boolean).join(' · ')}</span></span>
+      {e.upcoming ? <span className="res" style={{ color: 'var(--teal)' }}>{e.date ? fmtDate(e.date) : 'Next'}</span>
+        : <span className="res"><b style={{ background: e.result === 'W' ? 'var(--win-bg)' : 'var(--rule)', color: e.result === 'W' ? 'var(--lime)' : 'var(--soft)' }}>{e.result}</b>{e.how}</span>}
+    </button>
+  );
+  const M = ({ label, m }) => (m ? (
+    <div className="mrow"><b>{label}</b>{[['KO/TKO', m.ko], ['Sub', m.sub], ['Dec', m.dec]].map(([k, v]) => <span key={k}><i>{v}</i>{k}</span>)}</div>
+  ) : null);
+  return (
+    <>
+      <SubHeader title={f?.full || 'Fighter'} />
+      <Page>
+        {q.loading && !f ? <Loading rows={6} /> : q.error && !f ? <Problem error={q.error} retry={q.reload} /> : f ? (
+          <>
+            <div className="board fight" style={{ background: `linear-gradient(rgba(12,17,36,.3), rgba(12,17,36,.5)), linear-gradient(135deg, ${LEAGUE.ufc.color}, #6E1F24)` }}>
+              <div className="top"><span className="pill num" style={{ background: '#33281E', color: '#F8F2E7' }}>{(f.weightClass || 'UFC').toUpperCase()}</span><LgTag lg="ufc" /></div>
+              <div className="fhero">
+                <span style={{ display: 'inline-flex', borderRadius: 18, boxShadow: '0 0 0 2px #fff, 3px 3px 0 2px #0C1124' }}><Blob team={me} size={72} radius={18} /></span>
+                <div>
+                  <span className="fn">{parts.slice(0, -1).join(' ')}</span>
+                  <h2>{parts.slice(-1)[0]}</h2>
+                  {f.nick ? <span className="nick">"{f.nick}"</span> : null}
+                  <p className="frec">{f.record}{f.country ? <> · {f.flag ? <b aria-hidden="true">{f.flag} </b> : null}{f.country}</> : null}</p>
+                </div>
+              </div>
+            </div>
+            {f.next ? (
+              <section className="sec">
+                <H2>Next Fight</H2>
+                <div className="card"><Row e={f.next} /></div>
+              </section>
+            ) : null}
+            {f.methods ? (
+              <section className="sec">
+                <H2>Record</H2>
+                <div className="card pad">
+                  <M label={`${f.methods.wins.all} Wins`} m={f.methods.wins} />
+                  <M label={`${f.methods.losses?.all ?? 0} Losses`} m={f.methods.losses} />
+                  <p className="tnote">Every promotion</p>
+                </div>
+              </section>
+            ) : null}
+            {kv.length ? (
+              <section className="sec">
+                <H2>Profile</H2>
+                <div className="card pad">{kv.map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v}</b></div>)}</div>
+              </section>
+            ) : null}
+            {[f.slpm, f.sacc, f.td, f.tdacc, f.subavg].some((v) => v != null) ? (
+              <section className="sec">
+                <H2>Career Rates</H2>
+                <div className="card pad">
+                  {[['Strikes landed per min', rateTxt(f.slpm)], ['Striking accuracy', pctTxt(f.sacc)], ['Takedowns per 15 min', rateTxt(f.td)], ['Takedown accuracy', pctTxt(f.tdacc)], ['Sub attempts per 15 min', rateTxt(f.subavg)]].filter(([, v]) => v).map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v}</b></div>)}
+                </div>
+              </section>
+            ) : null}
+            {f.last5.length ? (
+              <section className="sec">
+                <H2>Recent Fights</H2>
+                <div className="card">{f.last5.map((e, k) => <Row key={e.id || k} e={e} />)}</div>
               </section>
             ) : null}
           </>

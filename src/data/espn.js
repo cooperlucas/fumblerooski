@@ -496,8 +496,10 @@ export const flagEmoji = (code) => { const iso = IOC[String(code || '').toUpperC
 const fighterMemo = new Map(); // id -> { at, p }
 const https = (u) => String(u || '').replace(/^http:/, 'https:');
 // One fighter's tale of the tape: body, home country, gym, how they win, and their career striking and grappling rates.
-export function getFighter(id) {
-  const hit = fighterMemo.get(id);
+// n: how many past fights to look up (5 for a matchup preview, more for the fighter's own page, which also gets the next fight).
+export function getFighter(id, n = 5) {
+  const key = `${id}:${n}`;
+  const hit = fighterMemo.get(key);
   if (hit && Date.now() - hit.at < 600000) return hit.p;
   const p = (async () => {
     const [a, st, log] = await Promise.allSettled([
@@ -510,12 +512,22 @@ export function getFighter(id) {
     const first = (v) => parseInt(String(v || '').split('-')[0], 10);
     const wins = first(sum['wins-losses-draws']), tko = first(sum['tkos-tkoLosses']), sub = first(sum['submissions-submissionLosses']);
     const winBy = wins > 0 && Number.isFinite(tko) && Number.isFinite(sub) ? { ko: tko / wins, sub: sub / wins, dec: Math.max(0, wins - tko - sub) / wins } : null;
+    // Counts of each way they've won and lost: "10-5" is 10 (T)KO wins and 5 (T)KO losses.
+    const second = (v) => parseInt(String(v || '').split('-')[1], 10);
+    const losses = second(sum['wins-losses-draws']);
+    const tkoL = second(sum['tkos-tkoLosses']), subL = second(sum['submissions-submissionLosses']);
+    const methods = Number.isFinite(wins) && Number.isFinite(tko) && Number.isFinite(sub) ? {
+      wins: { ko: tko, sub, dec: Math.max(0, wins - tko - sub), all: wins },
+      losses: Number.isFinite(losses) && Number.isFinite(tkoL) && Number.isFinite(subL) ? { ko: tkoL, sub: subL, dec: Math.max(0, losses - tkoL - subL), all: losses } : null,
+    } : null;
     const g = Object.fromEntries((st.status === 'fulfilled' ? st.value.splits?.categories || [] : []).flatMap((c) => c.stats || []).map((v) => [v.name, Number(v.value)]));
     const num = (k) => (Number.isFinite(g[k]) ? g[k] : null);
     // Last five fights, newest first: opponent, result, how it ended, and the card.
     let last5 = [];
     try {
-      const done = (log.status === 'fulfilled' ? log.value.events?.items || [] : []).filter((it) => it.played && it.competition?.$ref).slice(0, 5);
+      const items = log.status === 'fulfilled' ? log.value.events?.items || [] : [];
+      const done = items.filter((it) => it.played && it.competition?.$ref).slice(0, n);
+      if (n > 5) { const nx = items.find((it) => !it.played && it.competition?.$ref); if (nx) done.unshift({ ...nx, upcoming: true }); }
       last5 = (await Promise.all(done.map(async (it) => {
         try {
           const c = await get(https(it.competition.$ref));
@@ -535,25 +547,27 @@ export function getFighter(id) {
           return {
             id: /\/leagues\/ufc\//.test(it.event.$ref) && evId ? `${evId}-${c.id}` : '', date: c.date || null,
             opp: { id: String(op?.id || ''), name: full, full, abbr: last.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().slice(0, 4), color: teamColor(null, null, full + 'ufc') },
-            result: me?.winner === true ? 'W' : op?.winner === true ? 'L' : 'D',
+            upcoming: !!it.upcoming,
+            result: it.upcoming ? '' : me?.winner === true ? 'W' : op?.winner === true ? 'L' : 'D',
             how: [how, how && !dec && st.period ? `R${st.period}` : ''].filter(Boolean).join(' '),
             event: cleanText(ev.shortName || ev.name || ''),
           };
         } catch { return null; }
       }))).filter(Boolean);
     } catch { /* no history */ }
+    const next = last5[0]?.upcoming ? last5.shift() : null;
     const last = last5[0] ? ({ W: 'Win', L: 'Loss', D: 'Draw' })[last5[0].result] : null;
     const code = x.citizenshipCountry?.abbreviation || '';
     return {
-      id: String(id), nick: cleanText(x.nickname || ''), age: x.age || null,
+      id: String(id), nick: cleanText(x.nickname || ''), age: x.age || null, full: x.displayName || x.fullName || '', weightClass: x.weightClass?.text || '', next, methods,
       height: x.displayHeight || '', weight: x.displayWeight || '', reach: x.displayReach || '', stance: x.stance?.text || '', style: cleanText(x.displayFightingStyle || ''),
       gym: cleanText(x.association?.name || ''), country: x.citizenship || x.flag?.alt || '', flag: flagEmoji(code),
       record: sum['wins-losses-draws'] || '', winBy, last, last5,
       slpm: num('strikeLPM'), sacc: num('strikeAccuracy'), td: num('takedownAvg'), tdacc: num('takedownAccuracy'), subavg: num('submissionAvg'),
     };
   })();
-  fighterMemo.set(id, { at: Date.now(), p });
-  p.catch(() => fighterMemo.delete(id));
+  fighterMemo.set(key, { at: Date.now(), p });
+  p.catch(() => fighterMemo.delete(key));
   return p;
 }
 // One card's raw event from the scoreboard. The scoreboard ignores an event id, so read the card's day (or the day before:

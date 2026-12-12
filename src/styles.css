@@ -1065,3 +1065,20 @@ button.pick.date { cursor: pointer; }
 .wl b.l { background: rgba(232, 66, 63, .16); color: #E8423F; }
 .tape .r .wl { display: inline-flex; }
 .fhow { font-size: 12px; font-weight: 800; color: var(--soft); text-align: right; white-space: nowrap; }
+.tape .plain { background: none; border: 0; padding: 0; font: inherit; }
+.board.fight .fhero { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
+.board.fight .fhero .fn { font-size: 13px; font-weight: 800; color: rgba(255,255,255,.85); }
+.board.fight .fhero h2 { margin: 0; font-stretch: 112%; font-style: italic; font-weight: 900; font-size: 26px; line-height: 1.05; text-shadow: 1px 1px 0 #0C1124; color: #fff; }
+.board.fight .fhero .nick { display: block; font-size: 12px; font-weight: 700; font-style: italic; color: rgba(255,255,255,.8); }
+.board.fight .fhero .frec { margin: 6px 0 0; font-size: 13px; font-weight: 800; color: #fff; }
+.card.pad > .kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 14px; }
+.kv + .kv { border-top: 1px solid var(--rule); }
+.kv:first-child { padding-top: 0; }
+.card.pad > .kv span { color: var(--mute); font-weight: 700; font-size: 13px; }
+.kv b { font-weight: 800; text-align: right; }
+.mrow { display: grid; grid-template-columns: 1fr repeat(3, 64px); align-items: center; gap: 6px; padding: 10px 0; }
+.mrow + .mrow { border-top: 1px solid var(--rule); }
+.mrow:first-child { padding-top: 0; }
+.mrow > b { font-stretch: 112%; font-style: italic; font-weight: 900; font-size: 15px; }
+.mrow span { display: flex; flex-direction: column; align-items: center; font-size: 10px; font-weight: 800; color: var(--mute); text-transform: uppercase; letter-spacing: .04em; }
+.mrow span i { font-style: italic; font-weight: 900; font-size: 20px; color: var(--ink); letter-spacing: 0; }
