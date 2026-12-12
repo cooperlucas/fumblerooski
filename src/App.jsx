@@ -2925,65 +2925,152 @@ function RIcon({ k, size = 18 }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ display: 'inline-block', verticalAlign: '-0.15em' }}><path d={RICON[k]} fill={line ? 'none' : 'currentColor'} strokeLinejoin="round" strokeLinecap="round" stroke="currentColor" strokeWidth={line ? 3.2 : 1.2} /></svg>;
 }
 
-// One UFC bout: the two fighters, how it ended, the judges' cards, and the rest of the card.
+// One UFC bout: the two fighters, the tale of the tape, how each of them wins, and the rest of the card. Red corner on the
+// left, blue on the right, like the broadcast.
+const pctTxt = (v) => (v == null ? '' : `${Math.round(v)}%`);
+const rateTxt = (v) => (v == null ? '' : v.toFixed(2).replace(/0$/, ''));
+function Duel({ label, sub, a, b, fmt, scale, i = 0 }) {
+  if (a == null && b == null) return null;
+  const max = scale || Math.max(a || 0, b || 0) * 1.25 || 1;
+  const w = (v) => `${Math.min(100, Math.round(((v || 0) / max) * 100))}%`;
+  return (
+    <div className="duel">
+      <div className="tape"><span className="l red">{a == null ? '–' : fmt(a)}</span><span className="k">{label}{sub ? <small>{sub}</small> : null}</span><span className="r blue">{b == null ? '–' : fmt(b)}</span></div>
+      <div className="halves"><span className="h l"><i style={{ width: w(a), animationDelay: `${100 + i * 60}ms` }} /></span><span className="h r"><i style={{ width: w(b), animationDelay: `${100 + i * 60}ms` }} /></span></div>
+    </div>
+  );
+}
+// One fight number, as a single bar split between the two corners by share.
+function Share({ label, a, b, at, bt, i = 0 }) {
+  const t = a + b, wa = t ? (a / t) * 100 : 50;
+  return (
+    <div className="duel">
+      <div className="tape"><span className="l red">{at ?? a}</span><span className="k">{label}</span><span className="r blue">{bt ?? b}</span></div>
+      <div className={'split' + (t ? '' : ' none')}><i style={{ width: `${wa}%`, animationDelay: `${100 + i * 50}ms` }} /><i style={{ width: `${100 - wa}%`, animationDelay: `${100 + i * 50}ms` }} /></div>
+    </div>
+  );
+}
+const ofTxt = ([l, at]) => (at ? `${l} of ${at}` : `${l}`);
+const pctOfTxt = ([l, at]) => (at ? `${Math.round((l / at) * 100)}%` : '');
 function FightPage({ id }) {
   const q = useQuery(`fight:${id}`, () => getFight(id), (d) => gameRefresh(d?.game));
   const d = q.data, g = d?.game;
   const f = g?.fight;
   const done = g?.state === 'final', live = g?.state === 'live';
   const win = g ? (g.away.winner ? g.away : g.home.winner ? g.home : null) : null;
-  const row = (k, v) => (v ? <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 2px', borderBottom: '1px solid var(--line, rgba(255,255,255,.08))' }}><span style={{ color: 'var(--soft)', fontWeight: 700 }}>{k}</span><span style={{ fontWeight: 800, textAlign: 'right' }}>{v}</span></div> : null);
+  const [A, B] = d?.tape || [];
   const judged = d?.cards?.length === 2 && d.cards.every((c) => c.rounds.length);
+  const first = (t) => String(t.full).split(/\s+/).slice(0, -1).join(' ');
+  const last = (t) => String(t.full).split(/\s+/).slice(-1)[0];
+  const tape = A || B ? [
+    ['Record', A?.record || g.away.record, B?.record || g.home.record],
+    ['Last fight', A?.last, B?.last],
+    ['Country', A?.country ? `${A.flag ? A.flag + ' ' : ''}${A.country}` : '', B?.country ? `${B.country}${B.flag ? ' ' + B.flag : ''}` : ''],
+    ['Age', A?.age, B?.age],
+    ['Height', A?.height, B?.height],
+    ['Weight', A?.weight, B?.weight],
+    ['Reach', A?.reach, B?.reach],
+    ['Stance', A?.stance, B?.stance],
+    ['Gym', A?.gym, B?.gym],
+  ].filter(([, x, y]) => x || y) : [];
   return (
     <>
       <SubHeader title={g ? `${g.away.abbr} vs ${g.home.abbr}` : 'UFC'} />
       <Page>
         {q.loading && !d ? <Loading rows={5} /> : q.error && !d ? <Problem error={q.error} retry={q.reload} /> : g ? (
           <>
-            <div className="board" style={{ background: `linear-gradient(rgba(12,17,36,.38), rgba(12,17,36,.5)), linear-gradient(115deg, ${g.away.color} 0 44%, ${g.home.color} 56% 100%)` }}>
+            <div className="board fight" style={{ background: `linear-gradient(rgba(12,17,36,.34), rgba(12,17,36,.5)), linear-gradient(115deg, ${g.away.color} 0 42%, ${g.home.color} 58% 100%)` }}>
               <div className="top">
                 <span className="pill num" style={live ? { background: 'var(--pink)', color: '#0C1124' } : done ? { background: '#33281E', color: '#F8F2E7' } : { background: 'var(--teal)', color: '#0C1124' }}>
                   {live ? <span className="dot" aria-hidden="true" style={{ background: '#0C1124', marginRight: 6 }} /> : null}{g.state === 'pre' ? 'UPCOMING' : (live ? g.statusText : 'FINAL').toUpperCase()}
                 </span>
                 <LgTag lg="ufc" />
               </div>
+              <p className="fnote">{[f.place === 0 ? 'Main Event' : f.place === 1 ? 'Co-Main' : '', f.weight, `${f.rounds} Rounds`].filter(Boolean).join(' · ')}</p>
               <div className="grid">
-                {[g.away, null, g.home].map((t, i) => t ? (
-                  <div key={t.id} className="tm" style={done && win && win !== t ? { opacity: 0.6 } : undefined}>
-                    <span style={{ display: 'inline-flex', borderRadius: 16, boxShadow: '0 0 0 2px #fff, 3px 3px 0 2px #0C1124' }}><Blob team={t} size={58} radius={16} /></span>
-                    <span className="nm">{t.name}</span>
-                    <span className="rc">{t.record}{t.country ? ` · ${t.country}` : ''}</span>
-                    {done && win === t ? <span className="rc" style={{ fontWeight: 900 }}>WINNER</span> : null}
+                {[[g.away, A], null, [g.home, B]].map((x, i) => x ? (
+                  <div key={x[0].id} className="tm" style={done && win && win !== x[0] ? { opacity: 0.55 } : undefined}>
+                    <span style={{ display: 'inline-flex', borderRadius: 16, boxShadow: '0 0 0 2px #fff, 3px 3px 0 2px #0C1124' }}><Blob team={x[0]} size={58} radius={16} /></span>
+                    <span className="fn">{first(x[0])}</span>
+                    <span className="nm">{last(x[0])}</span>
+                    {x[1]?.nick ? <span className="nick">"{x[1].nick}"</span> : null}
+                    <span className="rc">{x[0].record}</span>
+                    {x[1]?.country || x[0].country ? <span className="ctry">{x[1]?.flag || x[0].flag ? <b aria-hidden="true">{x[1]?.flag || x[0].flag}</b> : null}{x[1]?.country || x[0].country}</span> : null}
+                    {done && win === x[0] ? <span className="wn">WINNER</span> : null}
                   </div>
-                ) : <div key="s" className="when">{done || live ? <span style={{ fontSize: 22 }}>{live ? g.statusText : 'VS'}</span> : <>{g.tbd ? 'TBD' : fmtTime(g.date)}<div style={{ fontSize: 12, color: '#fff', textShadow: 'none', fontStyle: 'normal', fontWeight: 800 }}>{fmtDate(g.date)}</div></>}</div>)}
+                ) : <div key="s" className="when">{live ? <span style={{ fontSize: 22 }}>{g.statusText}</span> : 'VS'}</div>)}
               </div>
-              {done ? <p style={{ marginTop: 12, textAlign: 'center', fontSize: 15, fontWeight: 900, color: '#fff' }}>{win ? `${win.full} by ${f.method || 'decision'}` : (f.method || 'Final')}</p> : null}
+              {done ? <p className="fres">{win ? `${win.full} by ${f.method || 'decision'}${!/decision/i.test(f.method || '') && g.period ? ` · R${g.period}${g.clock && g.clock !== '-' ? ' ' + g.clock : ''}` : ''}` : (f.method || 'Final')}</p> : null}
+              {g.state === 'pre' ? <p className="fres">{g.tbd ? 'Time TBD' : `${fmtDate(g.date)} · ${fmtTime(g.date)}`}</p> : null}
               {g.state !== 'final' && g.tv?.national?.length ? <p className="htv"><span className="tvb">TV</span>{g.tv.national[0]}</p> : null}
-              <p style={{ marginTop: 12, textAlign: 'center', fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,.85)' }}>{[g.note, f.event].filter(Boolean).join(' · ')}</p>
-            </div>
-            <H2>The Fight</H2>
-            <div>
-              {row('Weight class', f.weight)}
-              {row('Scheduled', `${f.rounds} rounds`)}
-              {done ? row('Result', win ? `${win.full} by ${f.method || 'decision'}` : f.method || 'Final') : null}
-              {done && !/decision/i.test(f.method || '') && g.period ? row('Ended', `Round ${g.period}${g.clock && g.clock !== '-' ? ' at ' + g.clock : ''}`) : null}
-              {row('Venue', [f.venue, f.city].filter(Boolean).join(', '))}
+              <p className="fev">{[f.event, [f.venue, f.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</p>
             </div>
             {done && judged ? (
-              <>
+              <section className="sec">
                 <H2>Judges' Cards</H2>
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontWeight: 700 }}>
-                    <thead><tr><th style={{ textAlign: 'left', padding: '6px 2px' }} /> {d.cards[0].rounds.map((_, i) => <th key={i} style={{ padding: '6px 4px', color: 'var(--soft)' }}>J{i + 1}</th>)}</tr></thead>
-                    <tbody>{[[g.away, d.cards[0]], [g.home, d.cards[1]]].map(([t, c]) => (
-                      <tr key={t.id}><td style={{ padding: '8px 2px', textAlign: 'left', fontWeight: 800 }}>{t.name}</td>{c.rounds.map((r, i) => <td key={i} style={{ textAlign: 'center', fontWeight: 900 }}>{r}</td>)}</tr>
-                    ))}</tbody>
-                  </table>
+                <div className="card pad">
+                  {d.cards[0].rounds.map((_, i) => (
+                    <div className="tape" key={i}><span className={'l red' + (Number(d.cards[0].rounds[i]) > Number(d.cards[1].rounds[i]) ? ' won' : '')}>{d.cards[0].rounds[i]}</span><span className="k">Judge {i + 1}</span><span className={'r blue' + (Number(d.cards[1].rounds[i]) > Number(d.cards[0].rounds[i]) ? ' won' : '')}>{d.cards[1].rounds[i]}</span></div>
+                  ))}
                 </div>
-              </>
+              </section>
             ) : null}
-            <H2>{f.shortName || 'Fight Card'}</H2>
-            <div className="card">{d.card.map((x) => <GameRow key={x.id} g={x} showLg={false} />)}</div>
+            {d.stats ? (() => { const [x, y] = d.stats; return (
+              <>
+                <section className="sec">
+                  <H2>{live ? 'Fight Stats · Live' : 'Fight Stats'}</H2>
+                  <div className="card pad">
+                    <Share i={0} label="Knockdowns" a={x.kd} b={y.kd} />
+                    <Share i={1} label="Sig. strikes" a={x.sig[0]} b={y.sig[0]} at={<>{ofTxt(x.sig)}<small>{pctOfTxt(x.sig)}</small></>} bt={<>{ofTxt(y.sig)}<small>{pctOfTxt(y.sig)}</small></>} />
+                    <Share i={2} label="Total strikes" a={x.tot[0]} b={y.tot[0]} at={<>{ofTxt(x.tot)}<small>{pctOfTxt(x.tot)}</small></>} bt={<>{ofTxt(y.tot)}<small>{pctOfTxt(y.tot)}</small></>} />
+                    <Share i={3} label="Takedowns" a={x.td[0]} b={y.td[0]} at={ofTxt(x.td)} bt={ofTxt(y.td)} />
+                    <Share i={4} label="Sub attempts" a={x.sub} b={y.sub} />
+                    <Share i={5} label="Reversals" a={x.rev} b={y.rev} />
+                    <Share i={6} label="Control time" a={x.ctrl} b={y.ctrl} at={x.ctrlTxt} bt={y.ctrlTxt} />
+                  </div>
+                </section>
+                <section className="sec">
+                  <H2>Sig. Strikes Landed</H2>
+                  <div className="card pad">
+                    {[['Head', 'head'], ['Body', 'body'], ['Leg', 'leg'], ['At distance', 'dist'], ['In the clinch', 'clinch'], ['On the ground', 'ground']].map(([k, key], i) => <Share key={k} i={i} label={k} a={x[key]} b={y[key]} />)}
+                  </div>
+                </section>
+              </>
+            ); })() : null}
+            {tape.length ? (
+              <section className="sec">
+                <H2>Tale of the Tape</H2>
+                <div className="card pad">
+                  <div className="tape head"><span className="l red">{last(g.away)}</span><span className="k" /><span className="r blue">{last(g.home)}</span></div>
+                  {tape.map(([k, x, y]) => <div className="tape" key={k}><span className="l">{x || '–'}</span><span className="k">{k}</span><span className="r">{y || '–'}</span></div>)}
+                </div>
+              </section>
+            ) : null}
+            {A?.winBy || B?.winBy ? (
+              <section className="sec">
+                <H2>How They Win</H2>
+                <div className="card pad">
+                  {[['KO/TKO', 'ko'], ['Submission', 'sub'], ['Decision', 'dec']].map(([k, key], i) => <Duel key={k} i={i} label={k} a={A?.winBy ? A.winBy[key] * 100 : null} b={B?.winBy ? B.winBy[key] * 100 : null} fmt={pctTxt} scale={100} />)}
+                  <p className="tnote">Share of career wins, every promotion</p>
+                </div>
+              </section>
+            ) : null}
+            {A || B ? (
+              <section className="sec">
+                <H2>Striking &amp; Grappling</H2>
+                <div className="card pad">
+                  <Duel i={0} label="Strikes landed" sub="per min" a={A?.slpm} b={B?.slpm} fmt={rateTxt} />
+                  <Duel i={1} label="Striking accuracy" a={A?.sacc} b={B?.sacc} fmt={pctTxt} scale={100} />
+                  <Duel i={2} label="Takedowns" sub="per 15 min" a={A?.td} b={B?.td} fmt={rateTxt} />
+                  <Duel i={3} label="Takedown accuracy" a={A?.tdacc} b={B?.tdacc} fmt={pctTxt} scale={100} />
+                  <Duel i={4} label="Sub attempts" sub="per 15 min" a={A?.subavg} b={B?.subavg} fmt={rateTxt} />
+                </div>
+              </section>
+            ) : null}
+            <section className="sec">
+              <H2>{f.shortName || 'Fight Card'}</H2>
+              <div className="card">{d.card.map((x) => <GameRow key={x.id} g={x} showLg={false} />)}</div>
+            </section>
           </>
         ) : null}
       </Page>

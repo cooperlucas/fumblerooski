@@ -1015,3 +1015,41 @@ button.pick.date { cursor: pointer; }
 .lghead .lgacts .trophy { vertical-align: -2px; }
 .sechead .lgacts { margin-left: auto; display: flex; align-items: center; gap: 12px; }
 .sechead .lgacts .link { margin-left: 0; display: inline-flex; align-items: center; gap: 4px; }
+
+/* ---------- UFC fight page ---------- */
+.board.fight .fnote { margin: 10px 0 0; text-align: center; font-size: 11px; font-weight: 900; font-style: italic; font-stretch: 125%; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.88); }
+.board.fight .tm .fn { margin-top: 8px; font-size: 12px; font-weight: 800; color: rgba(255,255,255,.85); line-height: 1.1; }
+.board.fight .tm .nm { margin-top: 0; }
+.board.fight .tm .nick { font-size: 11px; font-weight: 700; font-style: italic; color: rgba(255,255,255,.8); }
+.board.fight .tm .ctry { display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 12px; font-weight: 800; color: #fff; }
+.board.fight .tm .ctry b { font-size: 16px; line-height: 1; }
+.board.fight .tm .wn { margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: var(--yellow); color: #0C1124; font-size: 10px; font-weight: 900; letter-spacing: .06em; }
+.board.fight .fres { margin: 12px 0 0; text-align: center; font-size: 15px; font-weight: 900; color: #fff; }
+.board.fight .fev { margin: 10px 0 0; text-align: center; font-size: 12px; font-weight: 700; color: rgba(255,255,255,.82); }
+.tape { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 10px 0; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.card.pad > .tape + .tape { border-top: 1px solid var(--rule); }
+.card.pad > .tape:first-child { padding-top: 0; }
+.tape .l { text-align: left; min-width: 0; }
+.tape .r { text-align: right; min-width: 0; }
+.tape .k { text-align: center; font-size: 10.5px; font-weight: 900; font-style: italic; font-stretch: 125%; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.tape .k small { display: block; font-size: 9.5px; font-weight: 800; color: var(--dim); }
+.tape.head .l, .tape.head .r { font-size: 15px; font-weight: 900; font-style: italic; font-stretch: 125%; text-transform: uppercase; }
+.tape .red { color: #E8423F; } .tape .blue { color: #4C8DF0; }
+.tape .won { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.duel { padding: 10px 0; }
+.duel + .duel { border-top: 1px solid var(--rule); }
+.duel:first-child { padding-top: 0; }
+.duel .tape { padding: 0; font-size: 18px; font-weight: 900; font-style: italic; }
+.duel .halves { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.duel .h { display: flex; height: 10px; border-radius: 5px; background: var(--rule); overflow: hidden; }
+.duel .h.l { justify-content: flex-end; }
+.duel .h i { display: block; height: 100%; border-radius: 5px; animation: frGrow 800ms cubic-bezier(.2, .8, .2, 1) both; }
+.duel .h.l i { background: #E8423F; transform-origin: right center; }
+.duel .h.r i { background: #4C8DF0; transform-origin: left center; }
+.tnote { margin: 10px 0 0; font-size: 11px; font-weight: 700; color: var(--dim); text-align: center; }
+.duel .tape small { display: block; margin-top: 1px; font-size: 12px; font-weight: 800; color: var(--dim); font-style: normal; }
+.split { display: flex; gap: 3px; height: 10px; margin-top: 8px; }
+.split i { display: block; height: 100%; border-radius: 5px; animation: frGrow 800ms cubic-bezier(.2, .8, .2, 1) both; }
+.split i:first-child { background: #E8423F; transform-origin: left center; }
+.split i:last-child { background: #4C8DF0; transform-origin: right center; }
+.split.none i { background: var(--rule); }

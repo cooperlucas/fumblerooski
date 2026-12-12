@@ -216,7 +216,7 @@ export function GameRow({ g, showLg = true }) {
   const side = (t, mine, theirs, o) => (
     <span className={'side' + (lose(mine, theirs, t, o) ? ' lose' : '')}>
       <RankBlob team={t} rank={t.rank} />
-      <span className="nm"><NameLine name={t.name} record={t.record} />{g.poss && g.poss === String(t.id) ? <Ball red={g.redZone} /> : null}</span>
+      <span className="nm"><NameLine name={g.fight && t.flag ? `${t.flag} ${t.name}` : t.name} record={t.record} />{g.poss && g.poss === String(t.id) ? <Ball red={g.redZone} /> : null}</span>
       <span className="sc">{pre ? '' : t.score}</span>
     </span>
   );

@@ -36,3 +36,10 @@ test('a decision has no round in the row', () => {
   const ev = { id: '9', competitions: [bout('1', 1, 2, { state: 'post', aWins: true, period: 3, clock: '5:00', details: ['Unofficial Winner Decision'] })] };
   assert.equal(normBouts(ev, 'ufc')[0].statusText, 'Final · Decision');
 });
+
+test('ESPN country codes become emoji flags', async () => {
+  const { flagEmoji } = await import('../src/data/espn.js');
+  assert.equal(flagEmoji('BRA'), '🇧🇷');
+  assert.equal(flagEmoji('chi'), '🇨🇱');
+  assert.equal(flagEmoji('XYZ'), '');
+});

@@ -432,15 +432,17 @@ const fightWord = (t) => {
   const w = cleanText(m?.[1] || '').replace(/\s*\(.*$/, '');
   return /^(kotko|ko|tko|ko\/tko)$/i.test(w) ? 'KO/TKO' : w; // the feed spells KO/TKO "Kotko"
 };
-function fighter(c, lg) {
+// The red corner is listed first, the blue corner second.
+export const CORNER = { red: '#E8423F', blue: '#3D7FE6' };
+function fighter(c, lg, color) {
   const a = c?.athlete || {};
   const full = a.displayName || a.fullName || 'TBD';
   const last = String(full).trim().split(/\s+/).slice(-1)[0] || full;
   return {
     id: String(c?.id ?? ''), lg, name: a.shortName || full, full,
     abbr: last.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().slice(0, 4),
-    color: teamColor(null, null, full + lg), color2: null,
-    flag: a.flag?.href || '', country: a.flag?.alt || '',
+    color, color2: null,
+    flag: flagEmoji((/countries\/\d+\/(\w+)\./.exec(a.flag?.href || '') || [])[1]), country: a.flag?.alt || '',
     score: '', record: (c?.records || []).find((r) => r.name === 'overall')?.summary || c?.records?.[0]?.summary || '',
     winner: c?.winner === true, rank: null, lines: [],
   };
@@ -463,7 +465,7 @@ export function normBouts(ev, lg) {
     const rd = st.period ? `R${st.period}` : '';
     // Short enough for a score row: "Decision", "KO/TKO R2", "Sub R1". The exact time is on the fight page.
     const when = state === 'final' ? (/decision/i.test(method) ? 'Decision' : [/submission/i.test(method) ? 'Sub' : method, method ? rd : ''].filter(Boolean).join(' ')) : '';
-    const away = fighter(cs[0], lg), home = fighter(cs[1], lg);
+    const away = fighter(cs[0], lg, CORNER.red), home = fighter(cs[1], lg, CORNER.blue);
     if (state === 'final') { if (away.winner) away.score = 'W'; if (home.winner) home.score = 'W'; }
     return {
       id: `${ev.id}-${comp.id}`, lg, date: comp.date || ev.date || null, state,
@@ -488,6 +490,47 @@ async function fightBoard(lg, day) {
   const yr = Number(data.season?.year || data.leagues?.[0]?.season?.year) || null;
   return { lg, games, season: data.leagues?.[0]?.season?.type?.name || '', year: yr, weeks: null, dates, current: { day: feedDay } };
 }
+// Country flags as emoji. ESPN codes countries the Olympic way (BRA, CHI, NGR); emoji flags want ISO letters.
+const IOC = { BRA: 'BR', USA: 'US', CHI: 'CL', NGR: 'NG', RUS: 'RU', KGZ: 'KG', MEX: 'MX', CAN: 'CA', ENG: 'GB', GBR: 'GB', SCO: 'GB', WAL: 'GB', NIR: 'GB', IRL: 'IE', AUS: 'AU', NZL: 'NZ', POL: 'PL', CHN: 'CN', JPN: 'JP', KOR: 'KR', KAZ: 'KZ', UZB: 'UZ', TJK: 'TJ', TKM: 'TM', GEO: 'GE', ARM: 'AM', AZE: 'AZ', UKR: 'UA', BLR: 'BY', MDA: 'MD', ROU: 'RO', BUL: 'BG', SRB: 'RS', CRO: 'HR', BIH: 'BA', SLO: 'SI', CZE: 'CZ', SVK: 'SK', GER: 'DE', FRA: 'FR', ESP: 'ES', POR: 'PT', ITA: 'IT', NED: 'NL', BEL: 'BE', SUI: 'CH', AUT: 'AT', SWE: 'SE', NOR: 'NO', DEN: 'DK', FIN: 'FI', ISL: 'IS', LTU: 'LT', LAT: 'LV', EST: 'EE', TUR: 'TR', IRI: 'IR', IRN: 'IR', IRQ: 'IQ', ISR: 'IL', KSA: 'SA', UAE: 'AE', EGY: 'EG', MAR: 'MA', ALG: 'DZ', TUN: 'TN', RSA: 'ZA', CMR: 'CM', COD: 'CD', CGO: 'CG', GHA: 'GH', SEN: 'SN', ANG: 'AO', ARG: 'AR', PER: 'PE', COL: 'CO', VEN: 'VE', ECU: 'EC', URU: 'UY', PAR: 'PY', BOL: 'BO', CUB: 'CU', DOM: 'DO', PUR: 'PR', JAM: 'JM', HAI: 'HT', PAN: 'PA', CRC: 'CR', GUA: 'GT', HON: 'HN', ESA: 'SV', NCA: 'NI', PHI: 'PH', THA: 'TH', VIE: 'VN', INA: 'ID', MAS: 'MY', SGP: 'SG', IND: 'IN', PAK: 'PK', AFG: 'AF', MGL: 'MN', TPE: 'TW', HKG: 'HK', GRE: 'GR', CYP: 'CY', ALB: 'AL', MKD: 'MK', MNE: 'ME', HUN: 'HU', LUX: 'LU', NIG: 'NE', ZIM: 'ZW', KEN: 'KE', ETH: 'ET', UGA: 'UG', SUR: 'SR', GUY: 'GY', TTO: 'TT', BAH: 'BS', FIJ: 'FJ', SAM: 'WS', TGA: 'TO', KOS: 'XK', LBN: 'LB', JOR: 'JO', SYR: 'SY', BRN: 'BH', QAT: 'QA', KUW: 'KW' };
+export const flagEmoji = (code) => { const iso = IOC[String(code || '').toUpperCase()]; return iso ? String.fromCodePoint(...[...iso].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : ''; };
+const fighterMemo = new Map(); // id -> { at, p }
+const https = (u) => String(u || '').replace(/^http:/, 'https:');
+// One fighter's tale of the tape: body, home country, gym, how they win, and their career striking and grappling rates.
+export function getFighter(id) {
+  const hit = fighterMemo.get(id);
+  if (hit && Date.now() - hit.at < 600000) return hit.p;
+  const p = (async () => {
+    const [a, st, log] = await Promise.allSettled([
+      get(`${COMMON}/mma/ufc/athletes/${id}`),
+      get(`https://sports.core.api.espn.com/v2/sports/mma/athletes/${id}/statistics`),
+      get(`https://sports.core.api.espn.com/v2/sports/mma/athletes/${id}/eventlog`),
+    ]);
+    const x = a.status === 'fulfilled' ? a.value.athlete || {} : {};
+    const sum = Object.fromEntries((x.statsSummary?.statistics || []).map((v) => [v.name, String(v.displayValue || '')]));
+    const first = (v) => parseInt(String(v || '').split('-')[0], 10);
+    const wins = first(sum['wins-losses-draws']), tko = first(sum['tkos-tkoLosses']), sub = first(sum['submissions-submissionLosses']);
+    const winBy = wins > 0 && Number.isFinite(tko) && Number.isFinite(sub) ? { ko: tko / wins, sub: sub / wins, dec: Math.max(0, wins - tko - sub) / wins } : null;
+    const g = Object.fromEntries((st.status === 'fulfilled' ? st.value.splits?.categories || [] : []).flatMap((c) => c.stats || []).map((v) => [v.name, Number(v.value)]));
+    const num = (k) => (Number.isFinite(g[k]) ? g[k] : null);
+    // Last fight: the newest finished bout in their event log, and whether they won it.
+    let last = null;
+    try {
+      const done = (log.status === 'fulfilled' ? log.value.events?.items || [] : []).find((it) => it.played);
+      if (done?.competitor?.$ref) { const c = await get(https(done.competitor.$ref)); last = c.winner === true ? 'Win' : c.winner === false ? 'Loss' : null; }
+    } catch { /* no last fight */ }
+    const code = x.citizenshipCountry?.abbreviation || '';
+    return {
+      id: String(id), nick: cleanText(x.nickname || ''), age: x.age || null,
+      height: x.displayHeight || '', weight: x.displayWeight || '', reach: x.displayReach || '', stance: x.stance?.text || '',
+      gym: cleanText(x.association?.name || ''), country: x.citizenship || x.flag?.alt || '', flag: flagEmoji(code),
+      record: sum['wins-losses-draws'] || '', winBy, last,
+      slpm: num('strikeLPM'), sacc: num('strikeAccuracy'), td: num('takedownAvg'), tdacc: num('takedownAccuracy'), subavg: num('submissionAvg'),
+    };
+  })();
+  fighterMemo.set(id, { at: Date.now(), p });
+  p.catch(() => fighterMemo.delete(id));
+  return p;
+}
 export async function getFight(id) {
   const [evId, boutId] = String(id).split('-');
   // The scoreboard ignores an event id, so find the card's day first, then read that day (or the one before: late cards
@@ -509,7 +552,30 @@ export async function getFight(id) {
   // Judges' cards, when the feed has them: one score per round per fighter.
   const raw = (ev.competitions || []).find((c) => String(c.id) === boutId);
   const cards = (raw?.competitors || []).map((c) => ({ id: String(c.id), total: c.linescores?.[0]?.displayValue || '', rounds: (c.linescores?.[0]?.linescores || []).map((x) => String(x.displayValue)) }));
-  return { game, card: bouts, cards, event: { id: evId, name: ev.name || '', date: ev.date || null } };
+  const tape = await Promise.allSettled([getFighter(game.away.id), getFighter(game.home.id)]);
+  // The fight's own numbers, once it has started: strikes, takedowns, control. The feed only has them for the whole fight.
+  let stats = null;
+  if (game.state !== 'pre') {
+    const one = async (aid) => {
+      const r = await get(`https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/${evId}/competitions/${boutId}/competitors/${aid}/statistics`);
+      const v = Object.fromEntries((r.splits?.categories || []).flatMap((c) => c.stats || []).map((x) => [x.name, x]));
+      const n = (k) => Number(v[k]?.value) || 0;
+      const sum = (ks) => ks.reduce((t, k) => t + n(k), 0);
+      const secs = String(v.timeInControl?.displayValue || '0:00').split(':').reduce((t, x) => t * 60 + (parseInt(x, 10) || 0), 0);
+      return {
+        kd: n('knockDowns'), sig: [n('sigStrikesLanded'), n('sigStrikesAttempted')], tot: [n('totalStrikesLanded'), n('totalStrikesAttempted')],
+        td: [n('takedownsLanded'), n('takedownsAttempted')], sub: n('submissions'), rev: n('reversals'), ctrl: secs, ctrlTxt: v.timeInControl?.displayValue || '0:00',
+        head: sum(['sigDistanceHeadStrikesLanded', 'sigClinchHeadStrikesLanded', 'sigGroundHeadStrikesLanded']),
+        body: sum(['sigDistanceBodyStrikesLanded', 'sigClinchBodyStrikesLanded', 'sigGroundBodyStrikesLanded']),
+        leg: sum(['sigDistanceLegStrikesLanded', 'sigClinchLegStrikesLanded', 'sigGroundLegStrikesLanded']),
+        dist: sum(['sigDistanceHeadStrikesLanded', 'sigDistanceBodyStrikesLanded', 'sigDistanceLegStrikesLanded']),
+        clinch: sum(['sigClinchHeadStrikesLanded', 'sigClinchBodyStrikesLanded', 'sigClinchLegStrikesLanded']),
+        ground: sum(['sigGroundHeadStrikesLanded', 'sigGroundBodyStrikesLanded', 'sigGroundLegStrikesLanded']),
+      };
+    };
+    try { const [x, y] = await Promise.all([one(game.away.id), one(game.home.id)]); if (x.tot[1] + y.tot[1] + x.td[1] + y.td[1] > 0) stats = [x, y]; } catch { /* no stats yet */ }
+  }
+  return { game, card: bouts, cards, stats, tape: tape.map((t) => (t.status === 'fulfilled' ? t.value : null)), event: { id: evId, name: ev.name || '', date: ev.date || null } };
 }
 // div: a college division other than the top one (college football: 'fcs', 'd2', 'd3'), whose own scoreboard to read.
 export async function getScoreboard(lg, day, week, div) {
