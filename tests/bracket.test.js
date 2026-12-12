@@ -89,9 +89,9 @@ test('2026 CFP: each bye seed is fed by its first-round game before it is played
     { ...gm('q4', Q + 'Rose Bowl', 'x', 'wake', null, null, '2027-01-02T01:00Z'), away: tbd },
   ];
   const b = buildBracket(tourneyById('cfp'), games);
-  assert.deepEqual(b.rounds[1].games.map((g) => g.away.abbr), ['UGA', 'WAKE', 'UTAH', 'ND']);
-  assert.deepEqual(b.rounds[1].games.map((g) => g.away.seed), [1, 4, 2, 3]);
-  assert.deepEqual(b.rounds[0].games.map((g) => g.id), ['f1', 'f3', 'f4', 'f2']);
-  assert.deepEqual(b.rounds[0].games.map((g) => [g.away.abbr, g.home.abbr]), [['BYU', 'IU'], ['TEX', 'BOIS'], ['MIA', 'TTU'], ['TENN', 'IOWA']]);
-  assert.deepEqual(b.rounds[0].games.map((g) => g.next.id), ['q3', 'q4', 'q1', 'q2']);
+  assert.deepEqual(b.rounds[1].games.map((g) => g.away.abbr), ['UGA', 'WAKE', 'ND', 'UTAH']);
+  assert.deepEqual(b.rounds[1].games.map((g) => g.away.seed), [1, 4, 3, 2]);
+  assert.deepEqual(b.rounds[0].games.map((g) => g.id), ['f1', 'f3', 'f2', 'f4']);
+  assert.deepEqual(b.rounds[0].games.map((g) => [g.away.abbr, g.home.abbr]), [['BYU', 'IU'], ['TEX', 'BOIS'], ['TENN', 'IOWA'], ['MIA', 'TTU']]);
+  assert.deepEqual(b.rounds[0].games.map((g) => g.next.id), ['q3', 'q4', 'q2', 'q1']);
 });

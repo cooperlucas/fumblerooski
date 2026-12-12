@@ -40,8 +40,8 @@ export const TOURNEYS = [
   { id: 'cfp', lg: 'cfb', div: 'fbs', group: '80', name: 'College Football Playoff', short: 'CFP', seedFromRank: true,
     match: /^College Football Playoff/i, rounds: ['First Round', 'Quarterfinals', 'Semifinals', 'National Championship'], slots: [4, 4, 2, 1],
     weeks: [[3, 1]], on: [[12, 1], [1, 31]],
-    // Quarterfinals top to bottom: Peach (1) and Rose (4) meet in one semifinal, Fiesta (2) and Cotton (3) in the other.
-    years: { 2026: { order: ['UGA', 'WAKE', 'UTAH', 'ND'],
+    // Quarterfinals top to bottom: 1 and 4 meet in one semifinal, 3 and 2 in the other, so 1 and 2 sit at opposite ends.
+    years: { 2026: { order: ['UGA', 'WAKE', 'ND', 'UTAH'],
       seeds: { UGA: 1, UTAH: 2, ND: 3, WAKE: 4, TEX: 5, TENN: 6, MIA: 7, BYU: 8, IU: 9, TTU: 10, IOWA: 11, BOIS: 12 } } } },
   { id: 'fcs', lg: 'cfb', div: 'fcs', group: '81', name: 'FCS Playoffs', short: 'FCS',
     match: /^(NCAA\s+)?(FCS|Division\s+I)\s+(Football\s+)?Championship/i, rounds: ['First Round', 'Second Round', 'Quarterfinals', 'Semifinals', 'Championship'], slots: [8, 8, 4, 2, 1],
@@ -419,6 +419,12 @@ export function buildBracket(t, games, extra) {
   if (t.seedFromRank) for (const r of rounds) for (const g of r.games) for (const tm of [g.away, g.home]) if (realTeam(tm) && !tm.seed && Number(tm.rank) > 0 && Number(tm.rank) < 99) tm.seed = Number(tm.rank);
   if (extra?.plainSeeds) for (const r of rounds) for (const g of r.games) for (const tm of [g.away, g.home]) if (realTeam(tm) && !tm.seed && extra.plainSeeds[tm.abbr]) tm.seed = extra.plainSeeds[tm.abbr];
   if (key?.seeds) for (const r of rounds) for (const g of r.games) for (const tm of [g.away, g.home]) if (!tm.seed && key.seeds[tm.abbr]) tm.seed = key.seeds[tm.abbr];
+  // The 12-team CFP with no bracket of ours for the season: 1, 4, 3, 2 top to bottom, so the top two seeds are at opposite ends.
+  if (t.id === 'cfp' && !key?.order && rounds.length >= 4) {
+    const bySeed = {};
+    for (const r of rounds) for (const g of r.games) for (const tm of [g.away, g.home]) if (realTeam(tm) && Number(tm.seed) >= 1 && Number(tm.seed) <= 4) bySeed[Number(tm.seed)] = tm.abbr;
+    if ([1, 2, 3, 4].every((n) => bySeed[n])) key = { ...(key || {}), order: [bySeed[1], bySeed[4], bySeed[3], bySeed[2]] };
+  }
   // Byes into a round as wide as the one before (the CFP's top four): before the first round is played, a bye seed's open
   // slot is fed by the game whose better seed adds up with it to one more than twice the round's games (1 v 8/9, 4 v 5/12).
   if (key?.seeds) for (const r of rounds) {
