@@ -9,6 +9,7 @@ export const LEAGUES = [
   { id: 'ncaaw', name: "Women's College Hoops", short: 'WCBB', sport: 'basketball', slug: 'womens-college-basketball', color: '#FF9ACB', params: { groups: '50', limit: '300' }, college: true, periodLen: 10, periods: 4 },
   { id: 'epl', name: 'Premier League', short: 'EPL', sport: 'soccer', slug: 'eng.1', color: '#C4A3FF', periodLen: 45, periods: 2 },
   { id: 'mls', name: 'MLS', short: 'MLS', sport: 'soccer', slug: 'usa.1', color: '#7FD7FF', periodLen: 45, periods: 2 },
+  { id: 'ufc', name: 'UFC', short: 'UFC', sport: 'mma', slug: 'ufc', color: '#E5383B', fight: true, periodLen: 5, periods: 3 },
   { id: 'wnba', name: 'WNBA', short: 'WNBA', sport: 'basketball', slug: 'wnba', color: '#FFA94D', periodLen: 10, periods: 4 },
 ];
 export const LEAGUE = Object.fromEntries(LEAGUES.map((l) => [l.id, l]));

@@ -54,6 +54,8 @@ export function headlineGames({ now, today = [], yest = [], weeks = {}, seasons 
         out.push(...(d.length ? d : (weeks.cfb || []).filter((g) => g.state !== 'final')));
       }
     } else if (EVENING.has(lg)) out.push(...daily(lg));
+    // A UFC card is a dozen fights: Headliners carries the main event, the co-main and anything live; the rest is in the UFC tab.
+    else if (lg === 'ufc') out.push(...of(today, lg).filter((g) => g.state === 'live' || (g.fight?.place ?? 9) <= 1));
     else out.push(...of(today, lg));
   }
   const seen = new Set();

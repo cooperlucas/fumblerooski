@@ -2,7 +2,7 @@ import { FEEDBACK_EMAIL, APP_VERSION } from './config.js';
 import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disableAlerts, syncAlerts, testAlert } from './alerts.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEAGUES, LEAGUE } from './data/leagues.js';
-import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
+import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
@@ -56,7 +56,7 @@ export default function App() {
   else if (name === 'team' && LEAGUE[a] && b) { tab = 'leagues'; body = <TeamPage key={a + b + (c || '')} lg={a} id={b} season={/^\d{4}$/.test(c || '') ? Number(c) : null} />; }
   else if (name === 'leaders' && LEAGUE[a] && b) { tab = 'stats'; body = <LeaderPage key={a + b + (c || '') + (e4 || '')} lg={a} cat={b} focus={c} season={/^\d{4}$/.test(e4 || '') ? Number(e4) : null} />; }
   else if (name === 'player' && LEAGUE[a] && b) { tab = 'leagues'; body = <PlayerPage key={a + b + (c || '')} lg={a} id={b} season={/^\d{4}$/.test(c || '') ? c : ''} />; }
-  else if (name === 'game' && LEAGUE[a] && b) { tab = ''; body = <GamePage key={a + b} lg={a} id={b} />; }
+  else if (name === 'game' && LEAGUE[a] && b) { tab = ''; body = LEAGUE[a].fight ? <FightPage key={a + b} id={b} /> : <GamePage key={a + b} lg={a} id={b} />; }
   else if (name === 'replay' && LEAGUE[a] && b) { tab = ''; body = <ReplayPage key={a + b} lg={a} id={b} start={Number(c) || 0} />; }
   else if (name === 'bracket' && TOURNEYS_ALL.some((x) => x.id === a)) { const t = TOURNEYS_ALL.find((x) => x.id === a); title = LEAGUE[t.lg].name; tab = 'leagues'; body = <LeaguePage key={'b' + a} lg={t.lg} start="bracket" startTourney={a} />; }
   else if (name === 'search') { tab = ''; body = <Search />; }
@@ -694,7 +694,7 @@ function LeaguePage({ lg, focus, start, startDay, startTourney, startYr }) {
   const setTid = (id) => { setTid0(id); const t = tourneys.find((x) => x.id === id); if (t && divs.some((d) => d.id === t.div)) setDiv(t.div); };
   useEffect(() => { if (startTourney) setTid(startTourney); }, [startTourney]);
   const tid = (tourneys.find((t) => t.div && t.div === div) || tourneys.find((t) => t.id === tid0) || tourneys.find((t) => liveTourneys(lg).some((l) => l.id === t.id)) || tourneys[0])?.id;
-  const st = useQuery(`standings:${lg}${divs.length ? ':' + div : ''}${yr ? ':' + yr : ''}`, () => getStandings(lg, div, yr), () => 600000);
+  const st = useQuery(L.fight ? null : `standings:${lg}${divs.length ? ':' + div : ''}${yr ? ':' + yr : ''}`, () => getStandings(lg, div, yr), () => 600000);
   // NBA Cup groups: only looked up in Cup season (October to early January).
   const mo = new Date().getMonth();
   const cupQ = useQuery(lg === 'nba' && !yr && (mo >= 9 || (mo === 0 && new Date().getDate() <= 10)) ? 'nbacup' : null, () => getNbaCup(), () => 600000);
@@ -734,7 +734,7 @@ function LeaguePage({ lg, focus, start, startDay, startTourney, startYr }) {
     <>
       <div className="seg" role="group" aria-label="View">
         <button aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>Schedule</button>
-        <button aria-pressed={tab === 'standings'} onClick={() => setTab('standings')}>Standings</button>
+        {L.fight ? null : <button aria-pressed={tab === 'standings'} onClick={() => setTab('standings')}>Standings</button>}
         {L.college ? <button aria-pressed={tab === 'rankings'} onClick={() => setTab('rankings')}>Rankings</button> : null}
         {tourneys.length ? <button aria-pressed={tab === 'bracket'} onClick={() => setTab('bracket')}><em className="bz">BracketZone</em></button> : null}
       </div>
@@ -744,7 +744,7 @@ function LeaguePage({ lg, focus, start, startDay, startTourney, startYr }) {
             <Picker label="Division" value={tid} onChange={setTid}>{tourneys.map((t) => <option key={t.id} value={t.id}>{t.id === 'cfp' ? 'CFP' : !t.div && t.fetch === 'madness' ? t.name.replace(/^Women's /, '') : (divs.find((d) => d.id === t.div)?.label || t.short) + ' · ' + t.name.replace(/^D-I+\s+|^FCS\s+/, '')}</option>)}</Picker>
           ) : null} />
         </>
-      ) : tab === 'rankings' ? <Rankings lg={lg} focus={focus} /> : tab === 'scores' ? <LeagueScores lg={lg} startDay={startDay} /> : (
+      ) : tab === 'rankings' ? <Rankings lg={lg} focus={focus} /> : tab === 'scores' || L.fight ? <LeagueScores lg={lg} startDay={startDay} /> : (
         (st.loading && !st.data) || hunting ? <>{divPicker}<Loading rows={6} /></> : st.error && !st.data ? <>{divPicker}<Problem error={st.error} retry={st.reload} /></> :
           !st.data.groups.length ? <>{divPicker}<Empty>{divs.length > 1 ? `The scores feed has no ${divs.find((d) => d.id === div)?.label} standings.` : `No standings for ${L.name} right now.`}</Empty></> : (() => {
             const views = [...(st.data.views || [{ id: 'conference', label: 'Conference', groups: st.data.groups }]), ...(cup ? [{ id: 'cup', label: 'NBA Cup', groups: [] }] : [])];
@@ -2925,6 +2925,71 @@ function RIcon({ k, size = 18 }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ display: 'inline-block', verticalAlign: '-0.15em' }}><path d={RICON[k]} fill={line ? 'none' : 'currentColor'} strokeLinejoin="round" strokeLinecap="round" stroke="currentColor" strokeWidth={line ? 3.2 : 1.2} /></svg>;
 }
 
+// One UFC bout: the two fighters, how it ended, the judges' cards, and the rest of the card.
+function FightPage({ id }) {
+  const q = useQuery(`fight:${id}`, () => getFight(id), (d) => gameRefresh(d?.game));
+  const d = q.data, g = d?.game;
+  const f = g?.fight;
+  const done = g?.state === 'final', live = g?.state === 'live';
+  const win = g ? (g.away.winner ? g.away : g.home.winner ? g.home : null) : null;
+  const row = (k, v) => (v ? <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 2px', borderBottom: '1px solid var(--line, rgba(255,255,255,.08))' }}><span style={{ color: 'var(--soft)', fontWeight: 700 }}>{k}</span><span style={{ fontWeight: 800, textAlign: 'right' }}>{v}</span></div> : null);
+  const judged = d?.cards?.length === 2 && d.cards.every((c) => c.rounds.length);
+  return (
+    <>
+      <SubHeader title={g ? `${g.away.abbr} vs ${g.home.abbr}` : 'UFC'} />
+      <Page>
+        {q.loading && !d ? <Loading rows={5} /> : q.error && !d ? <Problem error={q.error} retry={q.reload} /> : g ? (
+          <>
+            <div className="board" style={{ background: `linear-gradient(rgba(12,17,36,.38), rgba(12,17,36,.5)), linear-gradient(115deg, ${g.away.color} 0 44%, ${g.home.color} 56% 100%)` }}>
+              <div className="top">
+                <span className="pill num" style={live ? { background: 'var(--pink)', color: '#0C1124' } : done ? { background: '#33281E', color: '#F8F2E7' } : { background: 'var(--teal)', color: '#0C1124' }}>
+                  {live ? <span className="dot" aria-hidden="true" style={{ background: '#0C1124', marginRight: 6 }} /> : null}{g.state === 'pre' ? 'UPCOMING' : (live ? g.statusText : 'FINAL').toUpperCase()}
+                </span>
+                <LgTag lg="ufc" />
+              </div>
+              <div className="grid">
+                {[g.away, null, g.home].map((t, i) => t ? (
+                  <div key={t.id} className="tm" style={done && win && win !== t ? { opacity: 0.6 } : undefined}>
+                    <span style={{ display: 'inline-flex', borderRadius: 16, boxShadow: '0 0 0 2px #fff, 3px 3px 0 2px #0C1124' }}><Blob team={t} size={58} radius={16} /></span>
+                    <span className="nm">{t.name}</span>
+                    <span className="rc">{t.record}{t.country ? ` · ${t.country}` : ''}</span>
+                    {done && win === t ? <span className="rc" style={{ fontWeight: 900 }}>WINNER</span> : null}
+                  </div>
+                ) : <div key="s" className="when">{done || live ? <span style={{ fontSize: 22 }}>{live ? g.statusText : 'VS'}</span> : <>{g.tbd ? 'TBD' : fmtTime(g.date)}<div style={{ fontSize: 12, color: '#fff', textShadow: 'none', fontStyle: 'normal', fontWeight: 800 }}>{fmtDate(g.date)}</div></>}</div>)}
+              </div>
+              {done ? <p style={{ marginTop: 12, textAlign: 'center', fontSize: 15, fontWeight: 900, color: '#fff' }}>{win ? `${win.full} by ${f.method || 'decision'}` : (f.method || 'Final')}</p> : null}
+              {g.state !== 'final' && g.tv?.national?.length ? <p className="htv"><span className="tvb">TV</span>{g.tv.national[0]}</p> : null}
+              <p style={{ marginTop: 12, textAlign: 'center', fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,.85)' }}>{[g.note, f.event].filter(Boolean).join(' · ')}</p>
+            </div>
+            <H2>The Fight</H2>
+            <div>
+              {row('Weight class', f.weight)}
+              {row('Scheduled', `${f.rounds} rounds`)}
+              {done ? row('Result', win ? `${win.full} by ${f.method || 'decision'}` : f.method || 'Final') : null}
+              {done && !/decision/i.test(f.method || '') && g.period ? row('Ended', `Round ${g.period}${g.clock && g.clock !== '-' ? ' at ' + g.clock : ''}`) : null}
+              {row('Venue', [f.venue, f.city].filter(Boolean).join(', '))}
+            </div>
+            {done && judged ? (
+              <>
+                <H2>Judges' Cards</H2>
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontWeight: 700 }}>
+                    <thead><tr><th style={{ textAlign: 'left', padding: '6px 2px' }} /> {d.cards[0].rounds.map((_, i) => <th key={i} style={{ padding: '6px 4px', color: 'var(--soft)' }}>J{i + 1}</th>)}</tr></thead>
+                    <tbody>{[[g.away, d.cards[0]], [g.home, d.cards[1]]].map(([t, c]) => (
+                      <tr key={t.id}><td style={{ padding: '8px 2px', textAlign: 'left', fontWeight: 800 }}>{t.name}</td>{c.rounds.map((r, i) => <td key={i} style={{ textAlign: 'center', fontWeight: 900 }}>{r}</td>)}</tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              </>
+            ) : null}
+            <H2>{f.shortName || 'Fight Card'}</H2>
+            <div className="card">{d.card.map((x) => <GameRow key={x.id} g={x} showLg={false} />)}</div>
+          </>
+        ) : null}
+      </Page>
+    </>
+  );
+}
 function GamePage({ lg, id, feed, replayBar }) {
   const L = LEAGUE[lg];
   const q0 = useQuery(feed ? null : `game:${lg}:${id}`, () => getGame(lg, id), (d) => gameRefresh(d?.game));

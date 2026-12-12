@@ -210,7 +210,7 @@ const ORDER = { live: 0, pre: 1, final: 2, off: 3 };
 export function sortGames(games, favSet) {
   const now = new Date();
   return [...games].sort((a, b) =>
-    (isFavGame(b, favSet) - isFavGame(a, favSet)) || (ORDER[a.state] === 0 ? 0 : 1) - (ORDER[b.state] === 0 ? 0 : 1) || (isToday(b, now) - isToday(a, now)) || (ORDER[a.state] - ORDER[b.state]) || String(a.date).localeCompare(String(b.date)));
+    (isFavGame(b, favSet) - isFavGame(a, favSet)) || (ORDER[a.state] === 0 ? 0 : 1) - (ORDER[b.state] === 0 ? 0 : 1) || (isToday(b, now) - isToday(a, now)) || (ORDER[a.state] - ORDER[b.state]) || (a.fight && b.fight && a.fight.evId === b.fight.evId ? a.fight.place - b.fight.place : 0) || String(a.date).localeCompare(String(b.date)));
 }
 
 /* ---------- team search index (cached on the device for a week) ---------- */
@@ -229,7 +229,7 @@ export async function loadAllTeams() {
 }
 async function buildAllTeams() {
   const teams = []; let full = true, firstErr = null;
-  for (const l of LEAGUES) {
+  for (const l of LEAGUES.filter((x) => !x.fight)) {
     try { const t = await getTeams(l.id); teams.push(...t); if (t.source !== 'team list') full = false; }
     catch (e) { full = false; firstErr = firstErr || e; }
 

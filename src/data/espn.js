@@ -424,9 +424,97 @@ function gameDays(lg) {
   p.catch(() => gameDaysMemo.delete(lg));
   return p;
 }
+// UFC: one ESPN "event" is a whole card with a competition per bout. Each bout becomes a game, with the fighters standing in
+// for the teams, so the score rows, the ticker and the day views need nothing special. Prelims come first in the feed; the
+// main event is last, and we flip it so the headliner sits on top.
+const fightWord = (t) => {
+  const m = /(?:winner|won by)\s+(.+)$/i.exec(t) || /^(?:unofficial |official )?(.*)$/i.exec(t);
+  const w = cleanText(m?.[1] || '').replace(/\s*\(.*$/, '');
+  return /^(kotko|ko|tko|ko\/tko)$/i.test(w) ? 'KO/TKO' : w; // the feed spells KO/TKO "Kotko"
+};
+function fighter(c, lg) {
+  const a = c?.athlete || {};
+  const full = a.displayName || a.fullName || 'TBD';
+  const last = String(full).trim().split(/\s+/).slice(-1)[0] || full;
+  return {
+    id: String(c?.id ?? ''), lg, name: a.shortName || full, full,
+    abbr: last.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().slice(0, 4),
+    color: teamColor(null, null, full + lg), color2: null,
+    flag: a.flag?.href || '', country: a.flag?.alt || '',
+    score: '', record: (c?.records || []).find((r) => r.name === 'overall')?.summary || c?.records?.[0]?.summary || '',
+    winner: c?.winner === true, rank: null, lines: [],
+  };
+}
+export function normBouts(ev, lg) {
+  const comps = ev?.competitions || [];
+  const out = comps.map((comp, i) => {
+    const cs = [...(comp.competitors || [])].sort((x, y) => (x.order || 0) - (y.order || 0));
+    const st = comp.status || {}, type = st.type || {};
+    let state = type.state === 'in' ? 'live' : type.state === 'post' ? 'final' : 'pre';
+    if (OFF.test(String(type.name || ''))) state = 'off';
+    const det = (comp.details || []).map((d) => String(d.type?.text || ''));
+    const res = det.find((t) => /winner|draw|no contest/i.test(t)) || '';
+    let method = /draw/i.test(res) ? 'Draw' : /no contest/i.test(res) ? 'No contest' : fightWord(res);
+    if (state === 'final' && !method && st.result?.displayName) method = cleanText(st.result.displayName);
+    const rounds = Number(comp.format?.regulation?.periods) || 3;
+    const place = comps.length - 1 - i; // 0 = main event
+    const tag = place === 0 ? 'Main Event' : place === 1 ? 'Co-Main' : '';
+    const weight = String(comp.type?.text || comp.type?.abbreviation || '').replace(/^W\s+/, "Women's ");
+    const rd = st.period ? `R${st.period}` : '';
+    // Short enough for a score row: "Decision", "KO/TKO R2", "Sub R1". The exact time is on the fight page.
+    const when = state === 'final' ? (/decision/i.test(method) ? 'Decision' : [/submission/i.test(method) ? 'Sub' : method, method ? rd : ''].filter(Boolean).join(' ')) : '';
+    const away = fighter(cs[0], lg), home = fighter(cs[1], lg);
+    if (state === 'final') { if (away.winner) away.score = 'W'; if (home.winner) home.score = 'W'; }
+    return {
+      id: `${ev.id}-${comp.id}`, lg, date: comp.date || ev.date || null, state,
+      statusText: state === 'final' ? (when ? `Final · ${when}` : 'Final') : state === 'live' ? [rd, st.displayClock].filter(Boolean).join(' ') || 'Live' : cleanText(type.shortDetail || type.description || ''),
+      tbd: state === 'pre' && comp.timeValid === false,
+      period: st.period || 0, clock: st.displayClock || '', home, away,
+      note: [tag, weight].filter(Boolean).join(' · '), tv: normTv(comp), neutral: true, timeouts: null,
+      fight: { event: ev.name || '', shortName: ev.shortName || '', evId: String(ev.id), boutId: String(comp.id), weight, rounds, method, place, total: comps.length, venue: comp.venue?.fullName || ev.venues?.[0]?.fullName || '', city: [comp.venue?.address?.city || ev.venues?.[0]?.address?.city, comp.venue?.address?.state || comp.venue?.address?.country || ev.venues?.[0]?.address?.country].filter(Boolean).join(', ') },
+    };
+  }).filter((g) => g.away.id && g.home.id);
+  return out.reverse();
+}
+async function fightBoard(lg, day) {
+  const L = LEAGUE[lg];
+  const data = await get(url(SITE, lg, '/scoreboard', day ? { dates: day } : {}));
+  const games = (data.events || []).flatMap((e) => normBouts(e, lg));
+  let dates = null;
+  try { dates = await gameDays(lg); } catch { /* the calendar below */ }
+  if (!dates?.length) dates = (data.leagues?.[0]?.calendar || []).map((x) => String(x.startDate || x).slice(0, 10)).filter((d) => /^\d{4}-/.test(d));
+  const feedDay = data.day?.date || null;
+  if (feedDay && !day && games.length && !dates.includes(feedDay)) dates = [...dates, feedDay].sort();
+  const yr = Number(data.season?.year || data.leagues?.[0]?.season?.year) || null;
+  return { lg, games, season: data.leagues?.[0]?.season?.type?.name || '', year: yr, weeks: null, dates, current: { day: feedDay } };
+}
+export async function getFight(id) {
+  const [evId, boutId] = String(id).split('-');
+  // The scoreboard ignores an event id, so find the card's day first, then read that day (or the one before: late cards
+  // start after midnight in UTC).
+  const core = await get(`https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/${evId}`);
+  const t = Date.parse(core.date || '');
+  if (!Number.isFinite(t)) throw new FeedError('That card is not in the feed.', 404);
+  const dayOf = (ms) => { const d = new Date(ms); return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`; };
+  let ev = null;
+  for (const ms of [t, t - 864e5]) {
+    const data = await get(url(SITE, 'ufc', '/scoreboard', { dates: dayOf(ms) }));
+    ev = (data.events || []).find((e) => String(e.id) === evId);
+    if (ev) break;
+  }
+  if (!ev) throw new FeedError('That card is not in the feed.', 404);
+  const bouts = normBouts(ev, 'ufc');
+  const game = bouts.find((g) => g.fight.boutId === boutId);
+  if (!game) throw new FeedError('That fight is not on the card.', 404);
+  // Judges' cards, when the feed has them: one score per round per fighter.
+  const raw = (ev.competitions || []).find((c) => String(c.id) === boutId);
+  const cards = (raw?.competitors || []).map((c) => ({ id: String(c.id), total: c.linescores?.[0]?.displayValue || '', rounds: (c.linescores?.[0]?.linescores || []).map((x) => String(x.displayValue)) }));
+  return { game, card: bouts, cards, event: { id: evId, name: ev.name || '', date: ev.date || null } };
+}
 // div: a college division other than the top one (college football: 'fcs', 'd2', 'd3'), whose own scoreboard to read.
 export async function getScoreboard(lg, day, week, div) {
   const L = LEAGUE[lg];
+  if (L.fight) return fightBoard(lg, day);
   const wk = week ? { week: String(week.week), seasontype: String(week.type), ...(week.year ? { dates: String(week.year) } : {}) } : {};
   const dg = div ? (DIVISIONS[lg] || []).find((d) => d.id === div)?.groups?.[0] : null;
   const data = await get(url(SITE, lg, '/scoreboard', { ...(L.params || {}), ...(dg ? { groups: dg } : {}), ...(day ? { dates: day } : {}), ...wk }));

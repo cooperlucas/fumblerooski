@@ -211,9 +211,10 @@ export function FitLine({ children, className = '', min = 11, style }) {
 export function GameRow({ g, showLg = true }) {
   const fin = g.state === 'final', pre = g.state === 'pre' || g.state === 'off';
   const h = parseInt(g.home.score, 10), a = parseInt(g.away.score, 10);
-  const lose = (mine, theirs) => fin && Number.isFinite(mine) && Number.isFinite(theirs) && mine < theirs;
-  const side = (t, mine, theirs) => (
-    <span className={'side' + (lose(mine, theirs) ? ' lose' : '')}>
+  // A fight has no score: the winner carries a W and the other fighter fades.
+  const lose = (mine, theirs, t, o) => (g.fight ? fin && !!o?.winner && !t.winner : fin && Number.isFinite(mine) && Number.isFinite(theirs) && mine < theirs);
+  const side = (t, mine, theirs, o) => (
+    <span className={'side' + (lose(mine, theirs, t, o) ? ' lose' : '')}>
       <RankBlob team={t} rank={t.rank} />
       <span className="nm"><NameLine name={t.name} record={t.record} />{g.poss && g.poss === String(t.id) ? <Ball red={g.redZone} /> : null}</span>
       <span className="sc">{pre ? '' : t.score}</span>
@@ -223,7 +224,7 @@ export function GameRow({ g, showLg = true }) {
   return (
     <button className="grow" onClick={() => go(`game/${g.lg}/${g.id}`)}
       aria-label={`${g.away.name} ${pre ? 'at' : g.away.score + ','} ${g.home.name}${pre ? '' : ' ' + g.home.score}, ${label}`}>
-      <span className="sides">{g.note ? <GameNote text={shortEvent(g.note)} /> : null}{side(g.away, a, h)}{side(g.home, h, a)}</span>
+      <span className="sides">{g.note ? <GameNote text={shortEvent(g.note)} /> : null}{side(g.away, a, h, g.home)}{side(g.home, h, a, g.away)}</span>
       <span className="meta">
         <span className={'stat' + (pre ? ' pre' : '') + (g.state === 'live' ? ' live' : '')} style={{ color: statusColor(g) }}>{g.state === 'live' ? <span className="dot" aria-hidden="true" /> : null}<span>{label}</span></span>
         {/* A game on another day shows its date up top; the start time goes under it when it is set. */}
