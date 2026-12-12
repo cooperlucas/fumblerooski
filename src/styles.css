@@ -875,7 +875,8 @@ button.pick.date { cursor: pointer; }
 .bkrail .rr span { font-size: 9.5px; font-weight: 700; }
 .bkrail .rr.on { border-color: var(--yellow); color: var(--soft); }
 .bkrail .rr.on b { color: var(--yellow); }
-.bkrail.mir { overflow-x: auto; scrollbar-width: none; gap: 14px; }
+.bkrail.mir { overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; gap: 14px; }
+.bkrail.mir .rr { margin-bottom: 0; }
 .bkrail.mir::-webkit-scrollbar { display: none; }
 .bkrail.mir .rr { flex: 0 0 auto; min-width: 44px; }
 .bkrail .rr.live b::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: var(--pink); vertical-align: middle; }
