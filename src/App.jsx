@@ -3020,6 +3020,7 @@ function FightPage({ id }) {
     ['Height', A?.height, B?.height],
     ['Weight', A?.weight, B?.weight],
     ['Reach', A?.reach, B?.reach],
+    ['Style', A?.style, B?.style],
     ['Stance', A?.stance, B?.stance],
     ['Gym', A?.gym, B?.gym],
   ].filter(([, x, y]) => x || y) : [];

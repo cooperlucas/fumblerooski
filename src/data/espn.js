@@ -546,7 +546,7 @@ export function getFighter(id) {
     const code = x.citizenshipCountry?.abbreviation || '';
     return {
       id: String(id), nick: cleanText(x.nickname || ''), age: x.age || null,
-      height: x.displayHeight || '', weight: x.displayWeight || '', reach: x.displayReach || '', stance: x.stance?.text || '',
+      height: x.displayHeight || '', weight: x.displayWeight || '', reach: x.displayReach || '', stance: x.stance?.text || '', style: cleanText(x.displayFightingStyle || ''),
       gym: cleanText(x.association?.name || ''), country: x.citizenship || x.flag?.alt || '', flag: flagEmoji(code),
       record: sum['wins-losses-draws'] || '', winBy, last, last5,
       slpm: num('strikeLPM'), sacc: num('strikeAccuracy'), td: num('takedownAvg'), tdacc: num('takedownAccuracy'), subavg: num('submissionAvg'),
