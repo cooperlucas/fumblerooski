@@ -496,9 +496,51 @@ export const flagEmoji = (code) => { const iso = IOC[String(code || '').toUpperC
 const fighterMemo = new Map(); // id -> { at, p }
 const https = (u) => String(u || '').replace(/^http:/, 'https:');
 // One fighter's tale of the tape: body, home country, gym, how they win, and their career striking and grappling rates.
+// One bout from a fighter's event log, from their side: opponent, result, how it ended, and the card. Null if it won't load.
+async function boutRow(it, id) {
+  try {
+    const c = await get(https(it.competition.$ref));
+    const me = (c.competitors || []).find((k) => String(k.id) === String(id));
+    const op = (c.competitors || []).find((k) => String(k.id) !== String(id));
+    const [oa, st, ev] = await Promise.all([
+      op?.athlete?.$ref ? get(https(op.athlete.$ref)).catch(() => ({})) : {},
+      c.status?.$ref ? get(https(c.status.$ref)).catch(() => ({})) : {},
+      it.event?.$ref ? get(https(it.event.$ref)).catch(() => ({})) : {},
+    ]);
+    const full = oa.displayName || oa.fullName || 'Opponent';
+    const last = String(full).trim().split(/\s+/).slice(-1)[0];
+    const res = st.result || {};
+    const dec = /decision/i.test(res.name || '');
+    const how = cleanText(res.shortDisplayName || res.displayName || '').replace(/^KO\/TKO$/i, 'KO/TKO');
+    const evId = (/events\/(\d+)/.exec(it.event.$ref) || [])[1];
+    return {
+      id: /\/leagues\/ufc\//.test(it.event.$ref) && evId ? `${evId}-${c.id}` : '', date: c.date || null,
+      opp: { id: String(op?.id || ''), name: full, full, abbr: last.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().slice(0, 4), color: teamColor(null, null, full + 'ufc') },
+      upcoming: !!it.upcoming,
+      result: it.upcoming ? '' : me?.winner === true ? 'W' : op?.winner === true ? 'L' : 'D',
+      how: [how, how && !dec && st.period ? `R${st.period}` : ''].filter(Boolean).join(' '),
+      event: cleanText(ev.shortName || ev.name || ''),
+    };
+  } catch { return null; }
+}
+// Every fight on record, newest first, in batches: onBatch(rowsSoFar) after each batch so a page can fill in as it goes.
+const historyMemo = new Map(); // id -> { at, rows, done }
+export async function getFightHistory(id, onBatch) {
+  const hit = historyMemo.get(id);
+  if (hit?.done && Date.now() - hit.at < 1800000) { onBatch?.(hit.rows); return hit.rows; }
+  const log = await get(`https://sports.core.api.espn.com/v2/sports/mma/athletes/${id}/eventlog?limit=200`);
+  const items = (log.events?.items || []).filter((it) => it.played && it.competition?.$ref);
+  const rows = [];
+  for (let i = 0; i < items.length; i += 8) {
+    rows.push(...(await Promise.all(items.slice(i, i + 8).map((it) => boutRow(it, id)))).filter(Boolean));
+    onBatch?.([...rows]);
+  }
+  historyMemo.set(id, { at: Date.now(), rows, done: true });
+  return rows;
+}
 // n: how many past fights to look up (5 for a matchup preview, more for the fighter's own page, which also gets the next fight).
-export function getFighter(id, n = 5) {
-  const key = `${id}:${n}`;
+export function getFighter(id, n = 5, withNext = false) {
+  const key = `${id}:${n}:${withNext ? 1 : 0}`;
   const hit = fighterMemo.get(key);
   if (hit && Date.now() - hit.at < 600000) return hit.p;
   const p = (async () => {
@@ -527,33 +569,8 @@ export function getFighter(id, n = 5) {
     try {
       const items = log.status === 'fulfilled' ? log.value.events?.items || [] : [];
       const done = items.filter((it) => it.played && it.competition?.$ref).slice(0, n);
-      if (n > 5) { const nx = items.find((it) => !it.played && it.competition?.$ref); if (nx) done.unshift({ ...nx, upcoming: true }); }
-      last5 = (await Promise.all(done.map(async (it) => {
-        try {
-          const c = await get(https(it.competition.$ref));
-          const me = (c.competitors || []).find((k) => String(k.id) === String(id));
-          const op = (c.competitors || []).find((k) => String(k.id) !== String(id));
-          const [oa, st, ev] = await Promise.all([
-            op?.athlete?.$ref ? get(https(op.athlete.$ref)).catch(() => ({})) : {},
-            c.status?.$ref ? get(https(c.status.$ref)).catch(() => ({})) : {},
-            it.event?.$ref ? get(https(it.event.$ref)).catch(() => ({})) : {},
-          ]);
-          const full = oa.displayName || oa.fullName || 'Opponent';
-          const last = String(full).trim().split(/\s+/).slice(-1)[0];
-          const res = st.result || {};
-          const dec = /decision/i.test(res.name || '');
-          const how = cleanText(res.shortDisplayName || res.displayName || '').replace(/^KO\/TKO$/i, 'KO/TKO');
-          const evId = (/events\/(\d+)/.exec(it.event.$ref) || [])[1];
-          return {
-            id: /\/leagues\/ufc\//.test(it.event.$ref) && evId ? `${evId}-${c.id}` : '', date: c.date || null,
-            opp: { id: String(op?.id || ''), name: full, full, abbr: last.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().slice(0, 4), color: teamColor(null, null, full + 'ufc') },
-            upcoming: !!it.upcoming,
-            result: it.upcoming ? '' : me?.winner === true ? 'W' : op?.winner === true ? 'L' : 'D',
-            how: [how, how && !dec && st.period ? `R${st.period}` : ''].filter(Boolean).join(' '),
-            event: cleanText(ev.shortName || ev.name || ''),
-          };
-        } catch { return null; }
-      }))).filter(Boolean);
+      if (withNext) { const nx = items.find((it) => !it.played && it.competition?.$ref); if (nx) done.unshift({ ...nx, upcoming: true }); }
+      last5 = (await Promise.all(done.map((it) => boutRow(it, id)))).filter(Boolean);
     } catch { /* no history */ }
     const next = last5[0]?.upcoming ? last5.shift() : null;
     const last = last5[0] ? ({ W: 'Win', L: 'Loss', D: 'Draw' })[last5[0].result] : null;

@@ -2,7 +2,7 @@ import { FEEDBACK_EMAIL, APP_VERSION } from './config.js';
 import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disableAlerts, syncAlerts, testAlert } from './alerts.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEAGUES, LEAGUE } from './data/leagues.js';
-import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getFighter, getFightEvents, getFightCard, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
+import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getFighter, getFightHistory, getFightEvents, getFightCard, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
@@ -3144,7 +3144,15 @@ function FightPage({ id }) {
 }
 // A fighter's own page: who they are, how they win and lose, their career rates, the next fight and their recent fights.
 function FighterPage({ id }) {
-  const q = useQuery(`fighter:${id}`, () => getFighter(id, 10), () => 600000);
+  const q = useQuery(`fighter:${id}`, () => getFighter(id, 0, true), () => 600000);
+  // The whole fight history fills in a batch at a time (each fight is a few lookups).
+  const [hist, setHist] = useState(null);
+  const [histDone, setHistDone] = useState(false);
+  useEffect(() => {
+    let live = true;
+    getFightHistory(id, (rows) => { if (live) setHist(rows); }).then(() => live && setHistDone(true), () => live && setHistDone(true));
+    return () => { live = false; };
+  }, [id]);
   const f = q.data;
   const parts = String(f?.full || '').split(/\s+/);
   const kv = f ? [['Age', f.age], ['Height', f.height], ['Weight', f.weight], ['Reach', f.reach], ['Style', f.style], ['Stance', f.stance], ['Gym', f.gym]].filter(([, v]) => v) : [];
@@ -3208,12 +3216,11 @@ function FighterPage({ id }) {
                 </div>
               </section>
             ) : null}
-            {f.last5.length ? (
-              <section className="sec">
-                <H2>Recent Fights</H2>
-                <div className="card">{f.last5.map((e, k) => <Row key={e.id || k} e={e} />)}</div>
-              </section>
-            ) : null}
+            <section className="sec">
+              <H2>{hist?.length && histDone ? `Fight History · ${hist.length}` : 'Fight History'}</H2>
+              {hist?.length ? <div className="card">{hist.map((e, k) => <Row key={(e.id || '') + k} e={e} />)}</div> : histDone ? <Empty>No fights on record.</Empty> : null}
+              {!histDone ? <Loading rows={hist?.length ? 1 : 3} /> : null}
+            </section>
           </>
         ) : null}
       </Page>
