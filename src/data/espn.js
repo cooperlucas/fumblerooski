@@ -602,7 +602,6 @@ export async function getFight(id) {
   // Judges' cards, when the feed has them: one score per round per fighter.
   const raw = (ev.competitions || []).find((c) => String(c.id) === boutId);
   const cards = (raw?.competitors || []).map((c) => ({ id: String(c.id), total: c.linescores?.[0]?.displayValue || '', rounds: (c.linescores?.[0]?.linescores || []).map((x) => String(x.displayValue)) }));
-  const tape = await Promise.allSettled([getFighter(game.away.id), getFighter(game.home.id)]);
   // The fight's own numbers, once it has started: strikes, takedowns, control. The feed only has them for the whole fight.
   let stats = null;
   if (game.state !== 'pre') {
@@ -625,7 +624,7 @@ export async function getFight(id) {
     };
     try { const [x, y] = await Promise.all([one(game.away.id), one(game.home.id)]); if (x.tot[1] + y.tot[1] + x.td[1] + y.td[1] > 0) stats = [x, y]; } catch { /* no stats yet */ }
   }
-  return { game, card: bouts, cards, stats, tape: tape.map((t) => (t.status === 'fulfilled' ? t.value : null)), event: { id: evId, name: ev.name || '', date: ev.date || null } };
+  return { game, card: bouts, cards, stats, event: { id: evId, name: ev.name || '', date: ev.date || null } };
 }
 // div: a college division other than the top one (college football: 'fcs', 'd2', 'd3'), whose own scoreboard to read.
 export async function getScoreboard(lg, day, week, div) {
