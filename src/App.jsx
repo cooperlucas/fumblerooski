@@ -195,7 +195,7 @@ const YOUR_TEAMS_UNTIL = 15; // last night's finals leave Your Teams at 3pm
 const isMorning = () => new Date().getHours() < MORNING_UNTIL;
 
 // One day's games: your teams first, then each league in its own card.
-function Board({ games, pick, favSet, title }) {
+function Board({ games, pick, favSet, title, here }) {
   const shown = games.filter((g) => pick === 'all' || g.lg === pick);
   const mine = sortGames(shown.filter((g) => isFavGame(g, favSet)), favSet);
   const prefs = useLeaguePrefs();
@@ -215,7 +215,12 @@ function Board({ games, pick, favSet, title }) {
         const list = sortGames(shown.filter((g) => g.lg === l.id && !isFavGame(g, favSet)), favSet);
         return (
           <div className={leagues.length === 1 ? 'card wide' : 'card'} key={l.id}>
-            <button className="lghead" onClick={() => go(`league/${l.id}/scores${l.sport === 'football' ? '' : '/' + ymdOf(new Date([...list].map((g) => g.date).sort()[0]))}`)}><b style={{ color: l.color }}>{l.name}</b><span>{list.length} {l.fight ? (list.length === 1 ? 'fight' : 'fights') : list.length === 1 ? 'game' : 'games'} ›</span></button>
+            {here ? (
+              // Already on this league's page: a label, not a link.
+              <div className="lghead" style={{ cursor: 'default' }}><b style={{ color: l.color }}>{l.name}</b><span>{list.length} {l.fight ? (list.length === 1 ? 'fight' : 'fights') : list.length === 1 ? 'game' : 'games'}</span></div>
+            ) : (
+              <button className="lghead" onClick={() => go(`league/${l.id}/scores${l.sport === 'football' ? '' : '/' + ymdOf(new Date([...list].map((g) => g.date).sort()[0]))}`)}><b style={{ color: l.color }}>{l.name}</b><span>{list.length} {l.fight ? (list.length === 1 ? 'fight' : 'fights') : list.length === 1 ? 'game' : 'games'} ›</span></button>
+            )}
             {list.map((g) => <GameRow key={g.id} g={g} showLg={false} />)}
           </div>
         );
@@ -538,7 +543,7 @@ function LeagueScores({ lg, startDay }) {
         </>
       )}
       {q.loading && !q.data ? <Loading rows={4} /> : q.error && !q.data ? <Problem error={q.error} retry={q.reload} /> :
-        games.length ? <Board games={games} pick="all" favSet={favSet} /> : <Empty>No {gf.on ? `${gf.label} ` : sub ? `${divs.find((d) => d.id === sub).label} ` : `${L.short} `}games {weekMode ? 'this week' : 'on this day'}.</Empty>}
+        games.length ? <Board games={games} pick="all" favSet={favSet} here /> : <Empty>No {gf.on ? `${gf.label} ` : sub ? `${divs.find((d) => d.id === sub).label} ` : `${L.short} `}games {weekMode ? 'this week' : 'on this day'}.</Empty>}
       <Stamp at={q.updatedAt} live={games.some((g) => g.state === 'live')} />
     </>
   );
