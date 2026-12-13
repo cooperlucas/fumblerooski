@@ -481,6 +481,20 @@ export function buildBracket(t, games, extra) {
     }
     rounds[k].games = [...out, ...rounds[k].games.filter((g) => !took.has(g.id)).sort(byDate)];
   }
+  // NFL: each conference top to bottom by its best seed, so the 1 seed's game leads (AFC, then NFC). The NFL reseeds after the wild
+  // card round (the 1 seed gets the lowest seed left), so the wild card games line up behind whichever game their winners went to,
+  // never a fixed bracket.
+  if (t.lg === 'nfl' && extra?.groups && t.seeded) {
+    const conf = (g) => { for (const tm of [g.away, g.home]) { const k = tm && extra.groups[tm.abbr]; if (k) return t.seeded.indexOf(k); } return 9; };
+    const best = (g) => Math.min(...[g.away, g.home].map((tm) => (tm && Number(tm.seed) > 0 ? Number(tm.seed) : 99)));
+    const bySeed = (a, b) => conf(a) - conf(b) || best(a) - best(b) || byDate(a, b);
+    rounds.forEach((r) => { if (r.i >= 1) r.games.sort(bySeed); });
+    if (rounds[1]?.games.some((g) => realTeam(g.away) || realTeam(g.home))) {
+      const out = [], took = new Set();
+      for (const n of rounds[1].games) for (const side of ['away', 'home']) { const f = byId.get(n.from[side]); if (f && f.round === 0 && !took.has(f.id)) { out.push(f); took.add(f.id); } }
+      rounds[0].games = [...out, ...rounds[0].games.filter((g) => !took.has(g.id)).sort(bySeed)];
+    } else rounds[0]?.games.sort(bySeed);
+  }
   // The round to open on: the first with a game not finished; else the last one played (a past season opens at its start).
   let current = t.past ? 0 : rounds.findIndex((r) => r.games.some((g) => g.state !== 'final'));
   if (current < 0) for (const r of rounds) if (r.games.length) current = r.i;
