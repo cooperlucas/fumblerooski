@@ -511,7 +511,11 @@ async function boutRow(it, id) {
     const last = String(full).trim().split(/\s+/).slice(-1)[0];
     const res = st.result || {};
     const dec = /decision/i.test(res.name || '');
-    const how = cleanText(res.shortDisplayName || res.displayName || '').replace(/^KO\/TKO$/i, 'KO/TKO');
+    // Short enough for the row: "Sub R2", "S Dec", "KO R1". The detail in parentheses (Anaconda Choke) goes on the line under.
+    const raw = cleanText(res.shortDisplayName || res.displayName || '');
+    const detail = (/\(([^)]+)\)/.exec(raw) || [])[1] || '';
+    const base = raw.replace(/\s*\(.*\)\s*/, '').trim();
+    const how = /submission/i.test(base) ? 'Sub' : /split/i.test(base) ? 'S Dec' : /majority/i.test(base) ? 'M Dec' : /unanimous/i.test(base) ? 'U Dec' : /^decision$/i.test(base) ? 'Dec' : /^ko\/tko$|^kotko$/i.test(base) ? 'KO/TKO' : base;
     const evId = (/events\/(\d+)/.exec(it.event.$ref) || [])[1];
     return {
       id: /\/leagues\/ufc\//.test(it.event.$ref) && evId ? `${evId}-${c.id}` : '', date: c.date || null,
@@ -519,7 +523,7 @@ async function boutRow(it, id) {
       upcoming: !!it.upcoming,
       result: it.upcoming ? '' : me?.winner === true ? 'W' : op?.winner === true ? 'L' : 'D',
       how: [how, how && !dec && st.period ? `R${st.period}` : ''].filter(Boolean).join(' '),
-      event: evName(ev.shortName || ev.name),
+      event: evName(ev.shortName || ev.name), detail: detail && !/^(punches?|strikes?)$/i.test(detail) ? detail : '',
     };
   } catch { return null; }
 }

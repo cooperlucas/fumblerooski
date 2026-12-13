@@ -3176,7 +3176,7 @@ function FightPage({ id }) {
                   {(((l5 || (A?.last5?.length ? g.away.id : g.home.id)) === g.away.id ? A : B)?.last5 || []).map((e, k) => (
                     <button key={e.id || k} className="lrow" onClick={() => e.id && go(`game/ufc/${e.id}`)} disabled={!e.id}>
                       <Blob team={e.opp} />
-                      <span className="nm">vs {e.opp.name}<span className="sub">{[e.date ? new Date(e.date).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' }) : '', e.event].filter(Boolean).join(' · ')}</span></span>
+                      <span className="nm">vs {e.opp.name}<span className="sub">{[e.date ? new Date(e.date).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' }) : '', e.event, e.detail].filter(Boolean).join(' · ')}</span></span>
                       <span className="res"><b style={{ background: e.result === 'W' ? 'var(--win-bg)' : 'var(--rule)', color: e.result === 'W' ? 'var(--lime)' : 'var(--soft)' }}>{e.result}</b>{e.how}</span>
                     </button>
                   ))}
@@ -3207,7 +3207,7 @@ function FighterPage({ id }) {
   const Row = ({ e }) => (
     <button className="lrow" onClick={() => e.id && go(`game/ufc/${e.id}`)} disabled={!e.id}>
       <Blob team={e.opp} />
-      <span className="nm">vs {e.opp.name}<span className="sub">{[e.date ? new Date(e.date).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' }) : '', e.event].filter(Boolean).join(' · ')}</span></span>
+      <span className="nm">vs {e.opp.name}<span className="sub">{[e.date ? new Date(e.date).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' }) : '', e.event, e.detail].filter(Boolean).join(' · ')}</span></span>
       {e.upcoming ? <span className="res" style={{ color: 'var(--teal)' }}>{e.date ? fmtDate(e.date) : 'Next'}</span>
         : <span className="res"><b style={{ background: e.result === 'W' ? 'var(--win-bg)' : 'var(--rule)', color: e.result === 'W' ? 'var(--lime)' : 'var(--soft)' }}>{e.result}</b>{e.how}</span>}
     </button>
