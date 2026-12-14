@@ -1448,8 +1448,9 @@ const TEAM_STATS = {
     ['Defense', [['opp:passing', 'totalPointsPerGame', 'Pts/g'], ['opp:passing', 'yardsPerGame', 'Yds/g'], ['opp:passing', 'netPassingYardsPerGame', 'Pass yds/g'], ['opp:rushing', 'rushingYardsPerGame', 'Rush yds/g'],
       ['defensive', 'sacks', 'Sacks'], ['defensive', 'tacklesForLoss', 'TFL'], ['defensiveInterceptions', 'interceptions', 'INT'], ['general', 'fumblesRecovered', 'Fum rec']]],
     // Situational, both ways: how often they convert, and how often opponents convert against them.
-    ['Situational Offense', [['miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['miscellaneous', 'fourthDownConvPct', '4th dn %'], ['miscellaneous', 'redzoneTouchdownPct', 'RZ TD %'], ['kicking', 'fieldGoalPct', 'FG %'], ['miscellaneous', 'totalPenaltyYards', 'Pen yds']]],
-    ['Situational Defense', [['opp:miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['opp:miscellaneous', 'fourthDownConvPct', '4th dn %'], ['opp:miscellaneous', 'redzoneTouchdownPct', 'RZ TD %'], ['miscellaneous', 'totalTakeaways', 'Takeaways'], ['miscellaneous', 'turnOverDifferential', 'TO +/-']]]],
+    ['Situational Offense', [['miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['miscellaneous', 'fourthDownConvPct', '4th dn %'], ['miscellaneous', 'redzoneTouchdownPct', 'RZ TD %'], ['miscellaneous', 'redzoneEfficiencyPct', 'Pts/trip'], ['miscellaneous', 'totalPenaltyYards', 'Pen yds']]],
+    ['Situational Defense', [['opp:miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['opp:miscellaneous', 'fourthDownConvPct', '4th dn %'], ['opp:miscellaneous', 'redzoneTouchdownPct', 'RZ TD %'], ['opp:miscellaneous', 'redzoneEfficiencyPct', 'Pts/trip']]],
+    ['Turnovers', [['miscellaneous', 'totalGiveaways', 'Giveaways'], ['miscellaneous', 'totalTakeaways', 'Takeaways'], ['miscellaneous', 'turnOverDifferential', 'TO margin']]]],
   basketball: [['Offense', [['offensive', 'avgPoints', 'PPG'], ['offensive', 'fieldGoalPct', 'FG %'], ['offensive', 'threePointFieldGoalPct', '3PT %'], ['offensive', 'freeThrowPct', 'FT %'], ['offensive', 'avgAssists', 'APG'], ['offensive', 'avgTurnovers', 'TOPG']]],
     ['Defense & boards', [['general', 'avgRebounds', 'RPG'], ['defensive', 'avgSteals', 'SPG'], ['defensive', 'avgBlocks', 'BPG']]]],
   hockey: [['Offense', [['offensive', 'goals', 'Goals'], ['offensive', 'assists', 'Assists'], ['offensive', 'shootingPct', 'Shooting %'], ['offensive', 'powerPlayGoals', 'PPG'], ['offensive', 'faceoffPercent', 'FO %']]],
@@ -1565,7 +1566,11 @@ export async function getTeamStatsFor(lg, id, season) {
     items: list.map(([c, n, label]) => { const x = find(c, n); if (!x) return null; let r = rankOf(c, n);
       if (!r && table) { const cr = coreRank(c, n); if (cr > 0 && cr <= table.teams.length) r = { rank: cr, cat: lg === 'nfl' && n === 'redzoneScoringPct' ? 'redzone' : '', col: lg === 'nfl' && n === 'redzoneScoringPct' ? 'redzoneScoringPct' : '' }; }
       if (/^redzone/.test(n) && !Number(x.value) && !Number(x.displayValue)) return null; // college sends 0.00 here
-      return { label, value: String(x.displayValue ?? ''), rank: r?.rank || 0, cat: r?.cat || '', col: r?.col || '' }; }).filter((x) => x && x.value),
+      // The feed ranks the opponent side itself (fewest allowed first), where our table has no column for it.
+      if (!r && c.startsWith('opp:') && Number(x.rank) > 0 && (!table || x.rank <= table.teams.length)) r = { rank: Number(x.rank) };
+      // Red zone efficiency is points per trip as a share of 7: show it as points per trip.
+      const value = n === 'redzoneEfficiencyPct' ? (Number(x.value) * 0.07).toFixed(2) : String(x.displayValue ?? '');
+      return { label, value, rank: r?.rank || 0, cat: r?.cat || '', col: r?.col || '' }; }).filter((x) => x && x.value),
   })).filter((g) => g.items.length);
   // Team leaders live in the feed's core service; its athletes are links, so names come from the roster.
   const year = Number(season || st.value?.requestedSeason?.year || st.value?.season?.year) || null;

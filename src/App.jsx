@@ -1432,7 +1432,7 @@ function TeamSeason({ lg, id, season, past = '', team }) {
     const at = Math.max(0, items.findIndex((x) => /^(3rd|4th) dn/.test(x.label)) + 2);
     const add = [];
     if (!items.some((x) => x.label === 'RZ TD %')) add.push({ label: 'RZ TD %', value: rzPct(box.td, box.trips), rank: 0 });
-    add.push({ label: 'Pts/trip', value: (box.pts / box.trips).toFixed(2), rank: 0 });
+    if (!items.some((x) => x.label === 'Pts/trip')) add.push({ label: 'Pts/trip', value: (box.pts / box.trips).toFixed(2), rank: 0 });
     const end = items.findLastIndex((x) => x.label === 'RZ TD %');
     items.splice(end >= 0 ? end + 1 : Math.min(at, items.length), 0, ...add);
     return { ...g, items };
