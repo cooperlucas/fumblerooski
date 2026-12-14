@@ -8,7 +8,7 @@ import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFa
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
 import { BracketPage, TourneyBar, BracketLinks, GameBracketLink, liveTourneys, leagueTourneys, Trophy, bracketHref } from './Bracket.jsx';
-import { TOURNEYS as TOURNEYS_ALL } from './data/bracket.js';
+import { TOURNEYS as TOURNEYS_ALL, tourneyFor } from './data/bracket.js';
 import { go, swap, useRoute, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine , sharedYear, Belt } from './ui.jsx';
 
 /* ---------- router ---------- */
@@ -1038,6 +1038,9 @@ function useGameFilter(lg, sub, pickDiv) {
     const groups = st.data?.groups || [];
     const ids = (gs) => new Set(gs.flatMap((g) => g.rows.map((r) => r.team.id)));
     const out = [{ id: 'top25', label: 'Top 25' }];
+    // Bowl season (December and January): the playoff games, and every other bowl.
+    const m = new Date().getMonth();
+    if (lg === 'cfb' && !sub && (m === 11 || m === 0)) out.push({ id: 'cfp', label: 'CFP' }, { id: 'bowls', label: 'Bowls' });
     const p = sub ? [] : groups.filter((g) => isPower(lg, g.name)), rest = sub ? [] : groups.filter((g) => !isPower(lg, g.name) && !/independ/i.test(g.name));
     if (p.length) out.push({ id: 'power', label: lg === 'cfb' ? 'Power 4' : 'Power conferences', ids: ids(p) });
     if (rest.length) out.push({ id: 'rest', label: lg === 'cfb' ? 'Group of 6' : 'Mid-majors', ids: ids(rest) });
@@ -1046,7 +1049,10 @@ function useGameFilter(lg, sub, pickDiv) {
   }, [lg, sub, st.data]);
   if (!college) return { el: null, apply: (g) => g, on: false, fid: 'all' };
   const f = opts.find((x) => x.id === fid);
-  const apply = (games) => (!f ? games : f.id === 'top25' ? games.filter((g) => g.home.rank || g.away.rank) : games.filter((g) => f.ids.has(g.home.id) || f.ids.has(g.away.id)));
+  const isCfp = (g) => tourneyFor(g)?.id === 'cfp';
+  // A bowl: a postseason game (after the conference title games) that isn't a playoff game.
+  const isBowl = (g) => !isCfp(g) && (/bowl/i.test(g.note || '') || (() => { const d = new Date(g.date); return (d.getMonth() === 11 && d.getDate() >= 13) || d.getMonth() === 0; })());
+  const apply = (games) => (!f ? games : f.id === 'top25' ? games.filter((g) => g.home.rank || g.away.rank) : f.id === 'cfp' ? games.filter(isCfp) : f.id === 'bowls' ? games.filter(isBowl) : games.filter((g) => f.ids.has(g.home.id) || f.ids.has(g.away.id)));
   const divs = pickDiv ? DIVISIONS[lg] || [] : [];
   const dlabel = sub ? divs.find((d) => d.id === sub)?.label : '';
   const change = (v) => { if (v.startsWith('div:')) { const id = v.slice(4); if (id !== (sub || divs[0]?.id)) pickDiv(id); return; } setFid(v); };

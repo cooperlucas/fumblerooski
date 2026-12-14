@@ -39,7 +39,7 @@ export function TourneyBar({ games, style }) {
     <div className="tbars" style={style}>
       {ts.map((t) => (
         <button key={t.id} className="tbar" onClick={() => go(bracketHref(t))}>
-          <Trophy /><b>{t.name}</b><span><em className="bz">BracketZone</em> ›</span>
+          <Trophy /><b>{t.name.length > 20 && t.short ? t.short : t.name}</b><span><em className="bz">BracketZone</em> ›</span>
         </button>
       ))}
     </div>
