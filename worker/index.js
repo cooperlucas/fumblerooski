@@ -6,6 +6,7 @@ import { buildPushHTTPRequest } from '@pushforge/builder';
 import { LEAGUE } from '../src/data/leagues.js';
 import { dueAlerts, alertText } from './alerts.js';
 import { rzStep, rzTable } from './redzone.js';
+import { ufcStep, ufcRankings } from './ufc.js';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports';
 const CORE = 'https://sports.core.api.espn.com/v2/sports';
@@ -34,6 +35,10 @@ export default {
       let keyOk = false;
       try { const k = JSON.parse(env.VAPID_PRIVATE_KEY || ''); keyOk = k?.kty === 'EC' && !!k.d && !!k.x && !!k.y; } catch { /* not JSON */ }
       return json({ ok: !!(env.DB && keyOk), database: !!env.DB, key: env.VAPID_PRIVATE_KEY ? (keyOk ? 'ok' : 'set but not valid JSON key') : 'missing' });
+    }
+    if (url.pathname === '/api/ufc/rankings' && req.method === 'GET') {
+      if (!env.DB) return json({ ok: false, error: 'No database.' }, 503);
+      try { return await ufcRankings(env, url, ctx); } catch (e) { return json({ ok: false, error: String(e?.message || e) }, 500); }
     }
     if (url.pathname === '/api/rz' && req.method === 'GET') {
       if (!env.DB) return json({ ok: false, error: 'No database.' }, 503);
@@ -64,6 +69,8 @@ export default {
   async scheduled(event, env, ctx) {
     // Every other minute, the college red zone table too: a dozen games' drives, well inside the run's outside-request budget.
     if (env.DB && new Date(event?.scheduledTime || Date.now()).getUTCMinutes() % 2 === 0) ctx.waitUntil(rzStep(env).catch(() => {}));
+    // Odd minutes: the UFC rankings, read from ufc.com every six hours.
+    else if (env.DB) ctx.waitUntil(ufcStep(env).catch(() => {}));
     if (!env.DB || !env.VAPID_PRIVATE_KEY) return;
     ctx.waitUntil(run(env));
   },
