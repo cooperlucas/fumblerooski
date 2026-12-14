@@ -814,10 +814,12 @@ function LeaguePage({ lg, focus, start, startDay, startTourney, startYr }) {
   const curView = st.data?.views?.find((v) => v.id === by) || st.data?.views?.[0];
   const confGroups = curView?.groups || st.data?.groups || [];
   const confNames = confGroups.length > 1 ? confGroups.map((g) => g.name) : [];
+  // Opened from a team page, the standings show just that team's group: the picker says so, rather than "All".
+  const focusConf = focus && !all && conf === 'all' ? (curView?.groups || []).find((g) => g.rows.some((r) => r.team.id === String(focus)))?.name : null;
   const divPicker = (
     <div className="filters">
       {divs.length > 1 ? <Picker label="Division" value={div} onChange={(v) => { setHunting(false); setAll(true); setConf('all'); setDiv(v); }}>{divs.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</Picker> : null}
-      {confNames.length ? <Picker label="Conference" value={confNames.includes(conf) ? conf : 'all'} onChange={(v) => { setAll(true); setConf(v); }} shown={confNames.includes(conf) && shortConf(conf) !== conf ? shortConf(conf) : undefined}><option value="all">All {L.college || curView?.id === 'conference' && curView?.label === 'Conference' ? 'confs' : curView?.id === 'division' ? 'divisions' : 'teams'}</option>{confNames.map((n) => <option key={n} value={n}>{n}</option>)}</Picker> : null}
+      {confNames.length ? <Picker label="Conference" value={confNames.includes(conf) ? conf : confNames.includes(focusConf) ? focusConf : 'all'} onChange={(v) => { setAll(true); setConf(v); }} shown={(() => { const c = confNames.includes(conf) ? conf : confNames.includes(focusConf) ? focusConf : null; return c && shortConf(c) !== c ? shortConf(c) : undefined; })()}><option value="all">All {L.college || curView?.id === 'conference' && curView?.label === 'Conference' ? 'confs' : curView?.id === 'division' ? 'divisions' : 'teams'}</option>{confNames.map((n) => <option key={n} value={n}>{n}</option>)}</Picker> : null}
       {seasons.length > 1 ? <Picker label="Season" value={String(yr || seasons[0].year)} onChange={(v) => { setHunting(false); setAll(true); pickYr(Number(v) === seasons[0].year ? null : Number(v)); }}>{seasons.map((x) => <option key={x.year} value={x.year}>{x.label}</option>)}</Picker> : null}
     </div>
   );
