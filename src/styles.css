@@ -1088,3 +1088,6 @@ button.pick.date { cursor: pointer; }
 .mrow span i { font-style: italic; font-weight: 900; font-size: 20px; color: var(--ink); letter-spacing: 0; }
 .cday:disabled { opacity: .35; cursor: default; }
 .lrow .res { flex: none; white-space: nowrap; }
+.fhead.box th { cursor: default; }
+.fhead.box th.hot { color: var(--yellow); }
+.tsframe + .tsframe { margin-top: 12px; }

@@ -2872,6 +2872,53 @@ function PlayByPlay({ pbp, game, L }) {
 }
 
 const Pct = ({ label, v, skip }) => { const p = !skip && PCT_COLS.has(label) ? pctOf(v) : ''; return p ? <small className="pct"> {p}</small> : null; };
+// A stat table whose header row stays pinned under the page header while you scroll down, and slides sideways with the
+// table. The real header sits hidden underneath so the columns keep their widths; the pinned copy matches them.
+function PinnedTable({ title, labels, thClass, children, className = '' }) {
+  const boxRef = useRef(null), tableRef = useRef(null), headRef = useRef(null);
+  const [fw, setFw] = useState({ cols: [], total: 0, h: 0 });
+  useLayoutEffect(() => {
+    const tb = tableRef.current; if (!tb?.tHead) return;
+    const measure = () => {
+      const cells = [...tb.tHead.rows[0].cells];
+      const nx = { cols: cells.map((c) => c.getBoundingClientRect().width), total: tb.getBoundingClientRect().width, h: tb.tHead.getBoundingClientRect().height };
+      setFw((o) => (o.total === nx.total && o.h === nx.h && o.cols.join() === nx.cols.join() ? o : nx));
+      if (headRef.current && boxRef.current) headRef.current.scrollLeft = boxRef.current.scrollLeft;
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(tb);
+    return () => ro?.disconnect();
+  });
+  // On a game page the tab row is pinned too: sit just under it.
+  const [below, setBelow] = useState(0);
+  useEffect(() => {
+    const tabs = document.querySelector('.gtabs');
+    if (!tabs) return undefined;
+    const set = () => setBelow(tabs.getBoundingClientRect().height);
+    set();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(set) : null;
+    ro?.observe(tabs);
+    return () => ro?.disconnect();
+  }, []);
+  return (
+    <div className={'card tsframe ' + className}>
+      <div className="fhead box" aria-hidden="true" ref={headRef} style={{ top: `calc(var(--headh, 0px) + ${below}px)` }}>
+        <table style={{ width: fw.total || undefined }}><thead><tr>
+          <th className="who" style={{ width: fw.cols[0], minWidth: fw.cols[0] }}>{title}</th>
+          {labels.map((l, i) => <th key={i} className={thClass?.(l, i)} style={{ width: fw.cols[i + 1], minWidth: fw.cols[i + 1] }}>{l}</th>)}
+        </tr></thead></table>
+      </div>
+      <div className="pbox" ref={boxRef} style={{ marginTop: fw.h ? -fw.h : 0 }} onScroll={(e) => { if (headRef.current) headRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
+        <table ref={tableRef}>
+          <thead className="ghost"><tr><th scope="col" className="who">{title}</th>{labels.map((l, i) => <th scope="col" key={i} className={thClass?.(l, i)}>{l}</th>)}</tr></thead>
+          {children}
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function BoxScore({ box, game, sport }) {
   const [side, setSide] = useSticky('boxside', 0); // kept for this game, so Back from a player lands on the same team
   const teams = [game.away, game.home];
@@ -2888,9 +2935,7 @@ function BoxScore({ box, game, sport }) {
       {cur.groups.length ? cur.groups.map((gr) => {
         const bench = hasBench ? gr.rows.findIndex((r, i) => i > 0 && !r.starter && gr.rows[i - 1].starter) : -1;
         return (
-          <div className="card pbox" key={gr.key + gr.title}>
-            <table>
-              <thead><tr><th scope="col" className="who">{gr.title}</th>{gr.labels.map((l, i) => <th scope="col" key={i} className={l === '+/-' ? 'hot' : undefined}>{l}</th>)}</tr></thead>
+          <PinnedTable key={gr.key + gr.title + side} title={gr.title} labels={gr.labels} thClass={(l) => (l === '+/-' ? 'hot' : undefined)}>
               <tbody>
                 {gr.rows.map((r, i) => (
                   <React.Fragment key={r.id || r.name + i}>
@@ -2905,8 +2950,7 @@ function BoxScore({ box, game, sport }) {
                 ))}
                 {gr.totals ? <tr className="tot"><th scope="row" className="who">Team</th>{gr.totals.map((v, j) => <td key={j}>{pct1(gr.labels[j], v)}<Pct label={gr.labels[j]} v={v} skip={gr.labels.some((l) => /PCT|%/i.test(l))} /></td>)}</tr> : null}
               </tbody>
-            </table>
-          </div>
+          </PinnedTable>
         );
       }) : <Empty>No player stats for {teams[side].name} yet.</Empty>}
       {noPm ? <p className="stamp" style={{ textAlign: 'left' }}>+/- is not available for this game. The feed does not send it for this league, and the play-by-play did not log every substitution, so it could not be counted.</p> : null}
