@@ -3,6 +3,7 @@ import React, { useRef, useState, useLayoutEffect, useEffect } from 'react';
 import { LEAGUE } from './data/leagues.js';
 import { isDemo, setDemo, demoLocked } from './data/store.js';
 import { liveColor } from './data/espn.js';
+import { useUfcRankings, ufcStanding, ufcTag } from './data/ufcRanks.js';
 
 /* ---------- navigation: plain hash routes so the phone's back button just works ---------- */
 // The demo-locked preview keeps its route in memory instead, since its host does not pass path-style hashes through.
@@ -150,8 +151,19 @@ export function RankBlob({ team, rank, size = 28, radius }) {
   return (
     <span className="rblob" style={{ position: 'relative', display: 'inline-flex', flex: 'none' }}>
       <Blob team={team} size={size} radius={radius} />
-      <b className="rtag" aria-label={`Ranked ${rank}`} style={{ top: off, left: off, minWidth: h, height: h, fontSize: big ? Math.round(h * 0.54) : Math.max(7.5, h * 0.62), padding: big ? undefined : '0 2px', borderRadius: Math.round(h * 0.3), boxShadow: `${big ? 2 : 1}px ${big ? 2 : 1}px 0 #0C1124` }}>{rank}</b>
+      <b className="rtag" aria-label={rank === 'C' ? 'Champion' : `Ranked ${rank}`} style={{ top: off, left: off, minWidth: h, height: h, fontSize: big ? Math.round(h * 0.54) : Math.max(7.5, h * 0.62), padding: big ? undefined : '0 2px', borderRadius: Math.round(h * 0.3), boxShadow: `${big ? 2 : 1}px ${big ? 2 : 1}px 0 #0C1124` }}>{rank === 'C' ? <Belt size={Math.round(h * 0.95)} /> : rank}</b>
     </span>
+  );
+}
+// A title belt: a strap with a center plate. Marks a UFC champion.
+export function Belt({ size = 14, color = '#0C1124' }) {
+  return (
+    <svg width={size * 1.6} height={size} viewBox="0 0 32 20" aria-hidden="true" style={{ display: 'block' }}>
+      <rect x="1" y="6" width="30" height="8" rx="2" fill={color} />
+      <ellipse cx="16" cy="10" rx="8" ry="8.4" fill={color} />
+      <ellipse cx="16" cy="10" rx="5.2" ry="5.6" fill="none" stroke="#FFBE2E" strokeWidth="1.8" />
+      <rect x="4" y="8.6" width="4" height="2.8" rx="0.8" fill="#FFBE2E" /><rect x="24" y="8.6" width="4" height="2.8" rx="0.8" fill="#FFBE2E" />
+    </svg>
   );
 }
 // Teams are a colored chip with their abbreviation. No logos: those need a license.
@@ -209,13 +221,18 @@ export function FitLine({ children, className = '', min = 11, style }) {
   return <p ref={ref} className={className} style={{ ...style, ...(wrap ? {} : { whiteSpace: 'nowrap', overflow: 'hidden' }), ...(fs ? { fontSize: fs } : {}) }}>{children}</p>;
 }
 export function GameRow({ g, showLg = true }) {
+  // UFC: a ranked fighter's number on the chip's corner, a belt for a champion.
+  const ufc = useUfcRankings(!!g.fight);
+  // Today's rankings only mean something for fights still to come (or just done), not for old cards.
+  const fresh = g.fight && (g.state !== 'final' || Date.now() - Date.parse(g.date || 0) < 7 * 864e5);
+  const tagOf = (t) => (g.fight ? (fresh ? ufcTag(ufcStanding(ufc, t.full || t.name, g.fight.weight)) : null) : t.rank);
   const fin = g.state === 'final', pre = g.state === 'pre' || g.state === 'off';
   const h = parseInt(g.home.score, 10), a = parseInt(g.away.score, 10);
   // A fight has no score: the winner carries a W and the other fighter fades.
   const lose = (mine, theirs, t, o) => (g.fight ? fin && !!o?.winner && !t.winner : fin && Number.isFinite(mine) && Number.isFinite(theirs) && mine < theirs);
   const side = (t, mine, theirs, o) => (
     <span className={'side' + (lose(mine, theirs, t, o) ? ' lose' : '')}>
-      <RankBlob team={t} rank={t.rank} />
+      <RankBlob team={t} rank={tagOf(t)} />
       <span className="nm"><NameLine name={g.fight && t.flag ? `${t.flag} ${t.name}` : t.name} record={t.record} />{g.poss && g.poss === String(t.id) ? <Ball red={g.redZone} /> : null}</span>
       <span className="sc">{pre ? '' : t.score}</span>
     </span>

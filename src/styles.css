@@ -1091,3 +1091,9 @@ button.pick.date { cursor: pointer; }
 .fhead.box th { cursor: default; }
 .fhead.box th.hot { color: var(--yellow); }
 .tsframe + .tsframe { margin-top: 12px; }
+/* UFC standings: a line under the fighter's name, and the rankings list */
+.stand { display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 11px; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; color: var(--yellow); }
+.stand.light { color: #FFBE2E; text-shadow: 1px 1px 0 #0C1124; }
+.ufcdiv .lrow .rk { flex: none; width: 28px; text-align: center; font-stretch: 112%; font-style: italic; font-weight: 900; font-size: 16px; color: var(--mute); }
+.ufcdiv .lrow.champ .belt { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: #FFBE2E; }
+.ufcdiv .lrow.champ .nm { font-weight: 900; }

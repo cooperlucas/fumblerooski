@@ -623,10 +623,9 @@ export async function getFightEvents(year) {
   if (year) return byStart(calEvents((await get(url(SITE, 'ufc', '/scoreboard', { dates: String(year) }))).leagues?.[0]?.calendar || []));
   const data = await get(url(SITE, 'ufc', '/scoreboard'));
   const yr = Number(data.season?.year || data.leagues?.[0]?.season?.year) || new Date().getFullYear();
-  // This season's calendar ends in December: next year's cards come from next season's calendar.
-  let next = [];
-  try { next = (await get(url(SITE, 'ufc', '/scoreboard', { dates: String(yr + 1) }))).leagues?.[0]?.calendar || []; } catch { /* not out yet */ }
-  return byStart(calEvents([...(data.leagues?.[0]?.calendar || []), ...next]));
+  // Last season's cards too (ESPN rolls the UFC season over as soon as its last card is done) and next season's.
+  const other = await Promise.all([yr - 1, yr + 1].map((y) => get(url(SITE, 'ufc', '/scoreboard', { dates: String(y) })).then((d) => d.leagues?.[0]?.calendar || [], () => [])));
+  return byStart(calEvents([...other[0], ...(data.leagues?.[0]?.calendar || []), ...other[1]]));
 }
 // One whole card: every bout, main event first.
 export async function getFightCard(evId, start) {

@@ -28,7 +28,8 @@ export function parseRankings(html) {
       const a = ATH.exec(row);
       if (n && a) ranks.push({ rank: Number(n[1]), name: clean(a[2]), slug: a[1] });
     }
-    if (champion || ranks.length) divisions.push({ name, champion, ranks });
+    // The page shows the list twice (a second, data-driven set further down): the first one is the official list.
+    if ((champion || ranks.length) && !divisions.some((d) => d.name === name)) divisions.push({ name, champion, ranks });
   }
   return { divisions };
 }

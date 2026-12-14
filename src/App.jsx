@@ -1,6 +1,7 @@
 import { FEEDBACK_EMAIL, APP_VERSION } from './config.js';
 import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disableAlerts, syncAlerts, testAlert } from './alerts.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useUfcRankings, ufcStanding, getUfcRankings, firstDivs } from './data/ufcRanks.js';
 import { LEAGUES, LEAGUE } from './data/leagues.js';
 import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getFighter, getFightHistory, getFightEvents, getFightCard, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getRedZoneTrips, getRedZoneLeague, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
@@ -8,7 +9,7 @@ import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
 import { BracketPage, TourneyBar, BracketLinks, GameBracketLink, liveTourneys, leagueTourneys, Trophy, bracketHref } from './Bracket.jsx';
 import { TOURNEYS as TOURNEYS_ALL } from './data/bracket.js';
-import { go, swap, useRoute, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine , sharedYear } from './ui.jsx';
+import { go, swap, useRoute, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine , sharedYear, Belt } from './ui.jsx';
 
 /* ---------- router ---------- */
 const ROOTS = new Set(['', 'scores', 'leagues', 'stats']);
@@ -640,6 +641,43 @@ function FightSchedule({ startDay }) {
   );
 }
 
+/* ---------- UFC: the official rankings, division by division ---------- */
+function UfcRankings() {
+  const q = useQuery('ufc:rankings', getUfcRankings, () => 3600000);
+  const [busy, setBusy] = useState('');
+  // ufc.com names, not ESPN ids: find the fighter by name, then open their page.
+  const open = async (name) => {
+    setBusy(name);
+    try { const hit = (await searchPlayers(name)).find((p) => p.lg === 'ufc'); if (hit) go(`player/ufc/${hit.id}`); } catch { /* stay */ }
+    setBusy('');
+  };
+  if (q.loading && !q.data) return <div style={{ marginTop: 12 }}><Loading rows={8} /></div>;
+  if (q.error && !q.data) return <div style={{ marginTop: 12 }}><Problem error={q.error} retry={q.reload} /></div>;
+  const divs = firstDivs(q.data);
+  return (
+    <>
+      {divs.map((d) => (
+        <div className="card ufcdiv" key={d.name} style={{ marginTop: 12 }}>
+          <div className="lghead" style={{ cursor: 'default' }}><b style={{ color: LEAGUE.ufc.color }}>{d.name}</b></div>
+          {d.champion ? (
+            <button className="lrow champ" onClick={() => open(d.champion.name)} disabled={busy === d.champion.name}>
+              <span className="belt"><Belt size={14} color="#0C1124" /></span>
+              <span className="nm">{d.champion.name}<span className="sub">Champion</span></span>
+            </button>
+          ) : null}
+          {d.ranks.map((r) => (
+            <button key={r.rank + r.slug} className="lrow" onClick={() => open(r.name)} disabled={busy === r.name}>
+              <span className="rk">{r.rank}</span>
+              <span className="nm">{r.name}</span>
+            </button>
+          ))}
+        </div>
+      ))}
+      <p className="stamp" style={{ textAlign: 'center' }}>Official UFC rankings, from ufc.com{q.data.updated ? ` · updated ${new Date(q.data.updated).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : ''}</p>
+    </>
+  );
+}
+
 /* ---------- Leagues ---------- */
 // A row you can swipe left to reveal one action (like Mail). A long swipe does it straight away. Tapping anywhere on an
 // open row closes it.
@@ -830,6 +868,12 @@ function LeaguePage({ lg, focus, start, startDay, startTourney, startYr }) {
   }, [st.data, focus]);
   return (
     <>
+      {L.fight ? (
+        <div className="seg" role="group" aria-label="View">
+          <button aria-pressed={tab !== 'ranks'} onClick={() => setTab('scores')}>Schedule</button>
+          <button aria-pressed={tab === 'ranks'} onClick={() => setTab('ranks')}>Rankings</button>
+        </div>
+      ) : null}
       {L.fight ? null : <div className="seg" role="group" aria-label="View">
         <button aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>Schedule</button>
         {L.fight ? null : <button aria-pressed={tab === 'standings'} onClick={() => setTab('standings')}>Standings</button>}
@@ -842,7 +886,7 @@ function LeaguePage({ lg, focus, start, startDay, startTourney, startYr }) {
             <Picker label="Division" value={tid} onChange={setTid}>{tourneys.map((t) => <option key={t.id} value={t.id}>{t.id === 'cfp' ? 'CFP' : !t.div && t.fetch === 'madness' ? t.name.replace(/^Women's /, '') : (divs.find((d) => d.id === t.div)?.label || t.short) + ' · ' + t.name.replace(/^D-I+\s+|^FCS\s+/, '')}</option>)}</Picker>
           ) : null} />
         </>
-      ) : tab === 'rankings' ? <Rankings lg={lg} focus={focus} /> : L.fight ? <FightSchedule startDay={startDay} /> : tab === 'scores' ? <LeagueScores lg={lg} startDay={startDay} /> : (
+      ) : tab === 'rankings' ? <Rankings lg={lg} focus={focus} /> : L.fight ? (tab === 'ranks' ? <UfcRankings /> : <FightSchedule startDay={startDay} />) : tab === 'scores' ? <LeagueScores lg={lg} startDay={startDay} /> : (
         (st.loading && !st.data) || hunting ? <>{divPicker}<Loading rows={6} /></> : st.error && !st.data ? <>{divPicker}<Problem error={st.error} retry={st.reload} /></> :
           !st.data.groups.length ? <>{divPicker}<Empty>{divs.length > 1 ? `The scores feed has no ${divs.find((d) => d.id === div)?.label} standings.` : `No standings for ${L.name} right now.`}</Empty></> : (() => {
             const views = [...(st.data.views || [{ id: 'conference', label: 'Conference', groups: st.data.groups }]), ...(cup ? [{ id: 'cup', label: 'NBA Cup', groups: [] }] : [])];
@@ -3125,6 +3169,13 @@ function Duel({ label, sub, a, b, fmt, scale, i = 0 }) {
     </div>
   );
 }
+// Where a fighter stands in the official rankings: "Lightweight Champion" with a belt, or "#3 Lightweight", plus pound-for-pound.
+function StandLine({ s, light }) {
+  if (!s) return null;
+  const bits = [s.champ ? `${s.division} Champion` : s.rank ? `#${s.rank} ${s.division}` : '', s.p4p ? `#${s.p4p} P4P` : ''].filter(Boolean);
+  if (!bits.length) return null;
+  return <span className={'stand' + (light ? ' light' : '')}>{s.champ ? <Belt size={11} color={light ? '#FFBE2E' : 'var(--yellow)'} /> : null}{bits.join(' · ')}</span>;
+}
 // One fight number, as a single bar split between the two corners by share.
 function Share({ label, a, b, at, bt, i = 0 }) {
   const t = a + b, wa = t ? (a / t) * 100 : 50;
@@ -3144,6 +3195,7 @@ const WL = ({ list, right }) => (
 function FightPage({ id }) {
   const q = useQuery(`fight:${id}`, () => getFight(id), (d) => gameRefresh(d?.game));
   const [l5, setL5] = useSticky('l5', null);
+  const ufc = useUfcRankings();
   const d = q.data, g = d?.game;
   const f = g?.fight;
   const done = g?.state === 'final', live = g?.state === 'live';
@@ -3188,6 +3240,7 @@ function FightPage({ id }) {
                     <span className="nm">{last(x[0])}</span>
                     {x[1]?.nick ? <span className="nick">"{x[1].nick}"</span> : null}
                     <span className="rc">{x[0].record}</span>
+                    {g.state !== 'final' || Date.now() - Date.parse(g.date || 0) < 7 * 864e5 ? <StandLine light s={ufcStanding(ufc, x[0].full, f.weight)} /> : null}
                     {x[1]?.country || x[0].country ? <span className="ctry">{x[1]?.flag || x[0].flag ? <b aria-hidden="true">{x[1]?.flag || x[0].flag}</b> : null}{x[1]?.country || x[0].country}</span> : null}
                     {done && win === x[0] ? <span className="wn">WINNER</span> : null}
                   </button>
@@ -3286,6 +3339,7 @@ function FightPage({ id }) {
 // A fighter's own page: who they are, how they win and lose, their career rates, the next fight and their recent fights.
 function FighterPage({ id }) {
   const q = useQuery(`fighter:${id}`, () => getFighter(id, 0, true), () => 600000);
+  const ufc = useUfcRankings();
   // The whole fight history fills in a batch at a time (each fight is a few lookups).
   const [hist, setHist] = useState(null);
   const [histDone, setHistDone] = useState(false);
@@ -3324,6 +3378,7 @@ function FighterPage({ id }) {
                   <h2>{parts.slice(-1)[0]}</h2>
                   {f.nick ? <span className="nick">"{f.nick}"</span> : null}
                   <p className="frec">{f.record}{f.country ? <> · {f.flag ? <b aria-hidden="true">{f.flag} </b> : null}{f.country}</> : null}</p>
+                  <StandLine light s={ufcStanding(ufc, f.full, f.weightClass)} />
                 </div>
               </div>
             </div>
