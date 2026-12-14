@@ -5,12 +5,14 @@
 import { buildPushHTTPRequest } from '@pushforge/builder';
 import { LEAGUE } from '../src/data/leagues.js';
 import { dueAlerts, alertText } from './alerts.js';
+import { rzStep, rzTable } from './redzone.js';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports';
 const CORE = 'https://sports.core.api.espn.com/v2/sports';
 // Push services we will send to (a subscription naming any other host is refused).
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|web\.push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/;
 const KINDS = ['start', 'close', 'final'];
+const RZ_CRON = '*/2 * * * *';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
@@ -34,6 +36,10 @@ export default {
       try { const k = JSON.parse(env.VAPID_PRIVATE_KEY || ''); keyOk = k?.kty === 'EC' && !!k.d && !!k.x && !!k.y; } catch { /* not JSON */ }
       return json({ ok: !!(env.DB && keyOk), database: !!env.DB, key: env.VAPID_PRIVATE_KEY ? (keyOk ? 'ok' : 'set but not valid JSON key') : 'missing' });
     }
+    if (url.pathname === '/api/rz' && req.method === 'GET') {
+      if (!env.DB) return json({ ok: false, error: 'No database.' }, 503);
+      try { return await rzTable(env, url); } catch (e) { return json({ ok: false, error: String(e?.message || e) }, 500); }
+    }
     if (!env.DB || !env.VAPID_PRIVATE_KEY) return json({ ok: false, error: 'Alerts are not set up yet.' }, 503);
     await setup(env.DB);
     try {
@@ -56,7 +62,9 @@ export default {
     }
   },
 
-  async scheduled(_event, env, ctx) {
+  async scheduled(event, env, ctx) {
+    // Its own schedule, so it gets its own budget of outside requests: the college red zone table, a dozen games at a time.
+    if (event?.cron === RZ_CRON) { if (env.DB) ctx.waitUntil(rzStep(env).catch(() => {})); return; }
     if (!env.DB || !env.VAPID_PRIVATE_KEY) return;
     ctx.waitUntil(run(env));
   },

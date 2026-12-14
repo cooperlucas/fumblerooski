@@ -6,6 +6,7 @@
 // so treat it as private-beta only.
 
 import { tourneyById, buildBracket, forSeason, proRounds, seasonOf, knockoutRounds, regionOf } from './bracket.js';
+import { tallyDrives } from './redzone.js';
 import { LEAGUE, LEAGUES } from './leagues.js';
 import { scrub, cleanText } from './guard.js';
 import { COLLEGE_COLORS, PRO_COLORS } from './teamColors.js';
@@ -1448,9 +1449,10 @@ const TEAM_STATS = {
     ['Defense', [['opp:passing', 'totalPointsPerGame', 'Pts/g'], ['opp:passing', 'yardsPerGame', 'Yds/g'], ['opp:passing', 'netPassingYardsPerGame', 'Pass yds/g'], ['opp:rushing', 'rushingYardsPerGame', 'Rush yds/g'],
       ['defensive', 'sacks', 'Sacks'], ['defensive', 'tacklesForLoss', 'TFL'], ['defensiveInterceptions', 'interceptions', 'INT'], ['general', 'fumblesRecovered', 'Fum rec']]],
     // Situational, both ways: how often they convert, and how often opponents convert against them.
-    ['Situational Offense', [['miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['miscellaneous', 'fourthDownConvPct', '4th dn %'], ['miscellaneous', 'redzoneTouchdownPct', 'RZ TD %'], ['miscellaneous', 'redzoneEfficiencyPct', 'Pts/trip'], ['miscellaneous', 'totalPenaltyYards', 'Pen yds']]],
+    ['Situational Offense', [['miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['miscellaneous', 'fourthDownConvPct', '4th dn %'], ['miscellaneous', 'redzoneTouchdownPct', 'RZ TD %'], ['miscellaneous', 'redzoneEfficiencyPct', 'Pts/trip']]],
     ['Situational Defense', [['opp:miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['opp:miscellaneous', 'fourthDownConvPct', '4th dn %'], ['opp:miscellaneous', 'redzoneTouchdownPct', 'RZ TD %'], ['opp:miscellaneous', 'redzoneEfficiencyPct', 'Pts/trip']]],
-    ['Turnovers', [['miscellaneous', 'totalGiveaways', 'Giveaways'], ['miscellaneous', 'totalTakeaways', 'Takeaways'], ['miscellaneous', 'turnOverDifferential', 'TO margin']]]],
+    // Penalties are the whole team's (offense, defense and special teams), so they sit with turnovers, not with the offense.
+    ['Turnovers & Penalties', [['miscellaneous', 'totalGiveaways', 'Giveaways'], ['miscellaneous', 'totalTakeaways', 'Takeaways'], ['miscellaneous', 'turnOverDifferential', 'TO margin'], ['miscellaneous', 'totalPenalties', 'Penalties'], ['miscellaneous', 'totalPenaltyYards', 'Pen yds']]]],
   basketball: [['Offense', [['offensive', 'avgPoints', 'PPG'], ['offensive', 'fieldGoalPct', 'FG %'], ['offensive', 'threePointFieldGoalPct', '3PT %'], ['offensive', 'freeThrowPct', 'FT %'], ['offensive', 'avgAssists', 'APG'], ['offensive', 'avgTurnovers', 'TOPG']]],
     ['Defense & boards', [['general', 'avgRebounds', 'RPG'], ['defensive', 'avgSteals', 'SPG'], ['defensive', 'avgBlocks', 'BPG']]]],
   hockey: [['Offense', [['offensive', 'goals', 'Goals'], ['offensive', 'assists', 'Assists'], ['offensive', 'shootingPct', 'Shooting %'], ['offensive', 'powerPlayGoals', 'PPG'], ['offensive', 'faceoffPercent', 'FO %']]],
@@ -1478,35 +1480,24 @@ export async function getRedZoneTrips(lg, id, season) {
   const yr = season ? { season: String(season) } : {};
   const sched = await Promise.all(['2', '3'].map((st) => get(url(SITE, lg, `/teams/${encodeURIComponent(id)}/schedule`, { ...yr, seasontype: st })).catch(() => ({}))));
   const evs = [...new Map(sched.flatMap((d) => d.events || []).filter((e) => e.competitions?.[0]?.status?.type?.completed).map((e) => [e.id, e])).values()];
-  const blank = () => ({ trips: 0, td: 0, scored: 0, pts: 0 });
-  const off = blank(), def = blank();
+  const off = { trips: 0, td: 0, pts: 0 }, def = { trips: 0, td: 0, pts: 0 };
   let games = 0;
   for (let i = 0; i < evs.length; i += 6) {
     const sums = await Promise.all(evs.slice(i, i + 6).map((e) => get(url(SITE, lg, '/summary', { event: e.id })).catch(() => null)));
     for (const sm of sums) {
-      const drives = sm?.drives?.previous || [];
-      const cs = sm?.header?.competitions?.[0]?.competitors || [];
-      const side = Object.fromEntries(cs.map((c) => [String(c.team?.id ?? c.id), c.homeAway]));
-      if (!drives.length || !side[String(id)]) continue;
+      const t = tallyDrives(sm);
+      if (!t || !t[String(id)]) continue;
       games++;
-      let a = 0, h = 0;
-      for (const dr of drives) {
-        const plays = dr.plays || [];
-        const tid = String(dr.team?.id ?? '');
-        const ha = side[tid];
-        if (!ha) continue;
-        const inside = plays.some((q) => { const y = Number(q.start?.yardsToEndzone); return !/kickoff|punt|extra point|two-point|timeout|end of/i.test(q.type?.text || '') && y > 0 && y <= 20; });
-        const last = [...plays].reverse().find((q) => Number.isFinite(Number(q.awayScore)) && Number.isFinite(Number(q.homeScore)));
-        const na = last ? Number(last.awayScore) : a, nh = last ? Number(last.homeScore) : h;
-        const pts = Math.max(0, ha === 'away' ? na - a : nh - h);
-        a = Math.max(a, na); h = Math.max(h, nh);
-        if (!inside) continue;
-        const box = tid === String(id) ? off : def;
-        box.trips++; if (pts > 0) box.scored++; if (pts >= 6) box.td++; box.pts += pts;
-      }
+      for (const [tid, v] of Object.entries(t)) { const box = tid === String(id) ? off : def; box.trips += v.trips; box.td += v.td; box.pts += v.pts; }
     }
   }
   return { off, def, games };
+}
+// Every FBS team's red zone numbers, worked out in the background by the worker: { teams: { id: { off, def, games } }, done, total }.
+export async function getRedZoneLeague(season) {
+  const r = await fetch(`/api/rz${season ? `?season=${season}` : ''}`, { headers: { accept: 'application/json' } });
+  if (!r.ok) throw new FeedError('No red zone table yet.', r.status);
+  return r.json();
 }
 export async function getTeamStatsFor(lg, id, season) {
   const L = LEAGUE[lg];
