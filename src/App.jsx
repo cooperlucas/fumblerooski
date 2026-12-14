@@ -2,7 +2,7 @@ import { FEEDBACK_EMAIL, APP_VERSION } from './config.js';
 import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disableAlerts, syncAlerts, testAlert } from './alerts.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LEAGUES, LEAGUE } from './data/leagues.js';
-import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getFighter, getFightHistory, getFightEvents, getFightCard, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
+import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getFighter, getFightHistory, getFightEvents, getFightCard, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getRedZoneTrips, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
@@ -1418,9 +1418,29 @@ function TeamSeason({ lg, id, season, past = '', team }) {
   const q = useQuery(season ? `teamseason2:${lg}:${id}:${season}` : null, () => getTeamStatsFor(lg, id, season), () => 600000);
   // Hoops: plus-minus slots in as the fifth leader once it has loaded (it takes a few reads more than the rest).
   const pmq = useQuery(season && hasPlusMinus(lg) ? `teampm:${lg}:${id}:${season}` : null, () => getTeamPlusMinus(lg, id, season), () => 1800000);
+  const rzq = useQuery(season && LEAGUE[lg].sport === 'football' ? `teamrz:${lg}:${id}:${season}` : null, () => getRedZoneTrips(lg, id, season), () => 1800000);
   if (!season || (q.loading && !q.data)) return <div style={{ marginTop: 12 }}><Loading rows={5} /></div>;
   if (q.error && !q.data) return <div style={{ marginTop: 12 }}><Problem error={q.error} retry={q.reload} /></div>;
-  const { groups, ranks } = q.data;
+  const { ranks } = q.data;
+  // Red zone from the season's drives: points per trip both ways, and (college, where the feed has none) the rates too.
+  const rz = rzq.data;
+  const rzPct = (n, d) => (d ? String(Math.round((n / d) * 1000) / 10) : "");
+  const groups = !rz ? q.data.groups : q.data.groups.map((g) => {
+    const box = /^situational offense/i.test(g.title) ? rz.off : /^situational defense/i.test(g.title) ? rz.def : null;
+    if (!box || !box.trips) return g;
+    const items = [...g.items];
+    const at = Math.max(0, items.findIndex((x) => /^(3rd|4th) dn/.test(x.label)) + 2);
+    const add = [];
+    // The feed's own rates (NFL) count trips a little differently: only show our trip count next to our own rates.
+    const ours = !items.some((x) => x.label === 'Red zone %');
+    if (ours) add.push({ label: 'Red zone %', value: rzPct(box.scored, box.trips), rank: 0 });
+    if (!items.some((x) => x.label === 'RZ TD %')) add.push({ label: 'RZ TD %', value: rzPct(box.td, box.trips), rank: 0 });
+    add.push({ label: 'Pts/trip', value: (box.pts / box.trips).toFixed(2), rank: 0 });
+    if (ours) add.push({ label: 'RZ trips', value: String(box.trips), rank: 0 });
+    const end = items.findLastIndex((x) => /^(Red zone %|RZ TD %)$/.test(x.label));
+    items.splice(end >= 0 ? end + 1 : Math.min(at, items.length), 0, ...add);
+    return { ...g, items };
+  });
   const leaders = pmq.data ? [...q.data.leaders.slice(0, 4), pmq.data, ...q.data.leaders.slice(4)] : q.data.leaders;
   if (!groups.length && !leaders.length) return <Empty>No stats for this season yet.</Empty>;
   return (

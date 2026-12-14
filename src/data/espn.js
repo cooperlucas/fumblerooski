@@ -1448,8 +1448,8 @@ const TEAM_STATS = {
     ['Defense', [['opp:passing', 'totalPointsPerGame', 'Pts/g'], ['opp:passing', 'yardsPerGame', 'Yds/g'], ['opp:passing', 'netPassingYardsPerGame', 'Pass yds/g'], ['opp:rushing', 'rushingYardsPerGame', 'Rush yds/g'],
       ['defensive', 'sacks', 'Sacks'], ['defensive', 'tacklesForLoss', 'TFL'], ['defensiveInterceptions', 'interceptions', 'INT'], ['general', 'fumblesRecovered', 'Fum rec']]],
     // Situational, both ways: how often they convert, and how often opponents convert against them.
-    ['Situational Offense', [['miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['miscellaneous', 'fourthDownConvPct', '4th dn %'], ['miscellaneous', 'redzoneScoringPct', 'Red zone %'], ['kicking', 'fieldGoalPct', 'FG %'], ['miscellaneous', 'totalPenaltyYards', 'Pen yds']]],
-    ['Situational Defense', [['opp:miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['opp:miscellaneous', 'fourthDownConvPct', '4th dn %'], ['miscellaneous', 'totalTakeaways', 'Takeaways'], ['miscellaneous', 'turnOverDifferential', 'TO +/-']]]],
+    ['Situational Offense', [['miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['miscellaneous', 'fourthDownConvPct', '4th dn %'], ['miscellaneous', 'redzoneScoringPct', 'Red zone %'], ['miscellaneous', 'redzoneTouchdownPct', 'RZ TD %'], ['kicking', 'fieldGoalPct', 'FG %'], ['miscellaneous', 'totalPenaltyYards', 'Pen yds']]],
+    ['Situational Defense', [['opp:miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['opp:miscellaneous', 'fourthDownConvPct', '4th dn %'], ['opp:miscellaneous', 'redzoneScoringPct', 'Red zone %'], ['opp:miscellaneous', 'redzoneTouchdownPct', 'RZ TD %'], ['miscellaneous', 'totalTakeaways', 'Takeaways'], ['miscellaneous', 'turnOverDifferential', 'TO +/-']]]],
   basketball: [['Offense', [['offensive', 'avgPoints', 'PPG'], ['offensive', 'fieldGoalPct', 'FG %'], ['offensive', 'threePointFieldGoalPct', '3PT %'], ['offensive', 'freeThrowPct', 'FT %'], ['offensive', 'avgAssists', 'APG'], ['offensive', 'avgTurnovers', 'TOPG']]],
     ['Defense & boards', [['general', 'avgRebounds', 'RPG'], ['defensive', 'avgSteals', 'SPG'], ['defensive', 'avgBlocks', 'BPG']]]],
   hockey: [['Offense', [['offensive', 'goals', 'Goals'], ['offensive', 'assists', 'Assists'], ['offensive', 'shootingPct', 'Shooting %'], ['offensive', 'powerPlayGoals', 'PPG'], ['offensive', 'faceoffPercent', 'FO %']]],
@@ -1470,6 +1470,42 @@ export const RED_ZONE = [['SCORE%', 'Red zone scoring %', 'redzoneScoringPct'], 
 export async function getRedZone(lg, season, ids) {
   const rows = await Promise.all(ids.map(async (id) => { try { const c = await coreTeamStats(lg, id, season); return [id, RED_ZONE.map((x) => { const v = c[`miscellaneous.${x[2]}`]?.value; return v == null ? '' : String(Math.round(v * 10) / 10); })]; } catch { return [id, null]; } }));
   return Object.fromEntries(rows.filter((r) => r[1]));
+}
+// Red zone trips worked out from every drive of the season, both ways: a trip is a drive with a snap inside the opponent's
+// 20. Points come from the score change over the drive. { off: {trips, td, scored, pts}, def: {...}, games }.
+export async function getRedZoneTrips(lg, id, season) {
+  const yr = season ? { season: String(season) } : {};
+  const sched = await Promise.all(['2', '3'].map((st) => get(url(SITE, lg, `/teams/${encodeURIComponent(id)}/schedule`, { ...yr, seasontype: st })).catch(() => ({}))));
+  const evs = [...new Map(sched.flatMap((d) => d.events || []).filter((e) => e.competitions?.[0]?.status?.type?.completed).map((e) => [e.id, e])).values()];
+  const blank = () => ({ trips: 0, td: 0, scored: 0, pts: 0 });
+  const off = blank(), def = blank();
+  let games = 0;
+  for (let i = 0; i < evs.length; i += 6) {
+    const sums = await Promise.all(evs.slice(i, i + 6).map((e) => get(url(SITE, lg, '/summary', { event: e.id })).catch(() => null)));
+    for (const sm of sums) {
+      const drives = sm?.drives?.previous || [];
+      const cs = sm?.header?.competitions?.[0]?.competitors || [];
+      const side = Object.fromEntries(cs.map((c) => [String(c.team?.id ?? c.id), c.homeAway]));
+      if (!drives.length || !side[String(id)]) continue;
+      games++;
+      let a = 0, h = 0;
+      for (const dr of drives) {
+        const plays = dr.plays || [];
+        const tid = String(dr.team?.id ?? '');
+        const ha = side[tid];
+        if (!ha) continue;
+        const inside = plays.some((q) => { const y = Number(q.start?.yardsToEndzone); return !/kickoff|punt|extra point|two-point|timeout|end of/i.test(q.type?.text || '') && y > 0 && y <= 20; });
+        const last = [...plays].reverse().find((q) => Number.isFinite(Number(q.awayScore)) && Number.isFinite(Number(q.homeScore)));
+        const na = last ? Number(last.awayScore) : a, nh = last ? Number(last.homeScore) : h;
+        const pts = Math.max(0, ha === 'away' ? na - a : nh - h);
+        a = Math.max(a, na); h = Math.max(h, nh);
+        if (!inside) continue;
+        const box = tid === String(id) ? off : def;
+        box.trips++; if (pts > 0) box.scored++; if (pts >= 6) box.td++; box.pts += pts;
+      }
+    }
+  }
+  return { off, def, games };
 }
 export async function getTeamStatsFor(lg, id, season) {
   const L = LEAGUE[lg];
@@ -1528,7 +1564,7 @@ export async function getTeamStatsFor(lg, id, season) {
     title,
     items: list.map(([c, n, label]) => { const x = find(c, n); if (!x) return null; let r = rankOf(c, n);
       if (!r && table) { const cr = coreRank(c, n); if (cr > 0 && cr <= table.teams.length) r = { rank: cr, cat: lg === 'nfl' && n === 'redzoneScoringPct' ? 'redzone' : '', col: lg === 'nfl' && n === 'redzoneScoringPct' ? 'redzoneScoringPct' : '' }; }
-      if (n === 'redzoneScoringPct' && !Number(x.value) && !Number(x.displayValue)) return null; // college sends 0.00 here
+      if (/^redzone/.test(n) && !Number(x.value) && !Number(x.displayValue)) return null; // college sends 0.00 here
       return { label, value: String(x.displayValue ?? ''), rank: r?.rank || 0, cat: r?.cat || '', col: r?.col || '' }; }).filter((x) => x && x.value),
   })).filter((g) => g.items.length);
   // Team leaders live in the feed's core service; its athletes are links, so names come from the roster.
