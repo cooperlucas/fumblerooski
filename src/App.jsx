@@ -1484,7 +1484,9 @@ function TeamSeason({ lg, id, season, past = '', team }) {
             const rk = ranks && x.rank ? <em className={'krank' + (x.rank <= 5 ? ' top' : x.rank > ranks.of - 5 ? ' bot' : '')}>{ordinal(x.rank)}</em> : null;
             const body = <><span>{x.label}</span><b>{pct1(x.label, x.value)}</b>{rk}</>;
             // Tap a ranked stat: the league's table for that season, sorted by it, with this team marked.
-            return x.cat ? <button key={x.label} className="kvtap" onClick={() => go(`stats/${lg}/teams/${season}/${encodeURIComponent([x.cat, x.col, id, ranks.scope === 'FCS' ? 'FCS' : ''].join('|'))}`)}>{body}</button> : <div key={x.label}>{body}</div>;
+            // Penalties start their own row, under the turnover numbers.
+            const st = x.label === 'Penalties' ? { gridColumnStart: 1 } : undefined;
+            return x.cat ? <button key={x.label} className="kvtap" style={st} onClick={() => go(`stats/${lg}/teams/${season}/${encodeURIComponent([x.cat, x.col, id, ranks.scope === 'FCS' ? 'FCS' : ''].join('|'))}`)}>{body}</button> : <div key={x.label} style={st}>{body}</div>;
           })}</div>
         </div>
       ))}
