@@ -26,7 +26,7 @@ function setup(db) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     if (url.pathname === '/api/push/health') {
@@ -37,7 +37,7 @@ export default {
     }
     if (url.pathname === '/api/rz' && req.method === 'GET') {
       if (!env.DB) return json({ ok: false, error: 'No database.' }, 503);
-      try { return await rzTable(env, url); } catch (e) { return json({ ok: false, error: String(e?.message || e) }, 500); }
+      try { return await rzTable(env, url, ctx); } catch (e) { return json({ ok: false, error: String(e?.message || e) }, 500); }
     }
     if (!env.DB || !env.VAPID_PRIVATE_KEY) return json({ ok: false, error: 'Alerts are not set up yet.' }, 503);
     await setup(env.DB);

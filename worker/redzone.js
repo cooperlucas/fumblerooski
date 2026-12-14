@@ -56,12 +56,19 @@ export async function rzStep(env) {
 }
 
 // GET /api/rz?season=2026 -> { season, teams: { id: { off: {trips, td, pts}, def: {...}, games } }, done, total }
-export async function rzTable(env, url) {
+export async function rzTable(env, url, ctx) {
+  // One table read per ten minutes per data center, however many team pages open: the answer is kept in the edge cache.
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const key = new Request(url.toString(), { method: 'GET' });
+  const hit = cache ? await cache.match(key) : null;
+  if (hit) return hit;
   const db = env.DB;
   await setup(db);
   const season = Number(url.searchParams.get('season')) || Number(await meta(db, 'season')) || 0;
   const rows = (await db.prepare('SELECT team, COUNT(*) AS games, SUM(trips) AS t, SUM(td) AS d, SUM(pts) AS p, SUM(opp_trips) AS ot, SUM(opp_td) AS od, SUM(opp_pts) AS op FROM rz_rows WHERE season = ? GROUP BY team').bind(season).all()).results || [];
   const prog = await db.prepare('SELECT SUM(done) AS done, COUNT(*) AS total FROM rz_games WHERE season = ?').bind(season).first();
   const teams = Object.fromEntries(rows.map((r) => [r.team, { games: r.games, off: { trips: r.t, td: r.d, pts: r.p }, def: { trips: r.ot, td: r.od, pts: r.op } }]));
-  return new Response(JSON.stringify({ season, teams, done: prog?.done || 0, total: prog?.total || 0 }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=600' } });
+  const res = new Response(JSON.stringify({ season, teams, done: prog?.done || 0, total: prog?.total || 0 }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=600' } });
+  if (cache) { const put = cache.put(key, res.clone()); if (ctx?.waitUntil) ctx.waitUntil(put); else await put; }
+  return res;
 }
