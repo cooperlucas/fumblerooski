@@ -1447,7 +1447,9 @@ const TEAM_STATS = {
   football: [['Offense', [['passing', 'totalPointsPerGame', 'Pts/g'], ['passing', 'yardsPerGame', 'Yds/g'], ['passing', 'passingYardsPerGame', 'Pass yds/g'], ['rushing', 'rushingYardsPerGame', 'Rush yds/g'], ['passing', 'completionPct', 'Comp %'], ['rushing', 'yardsPerRushAttempt', 'Yds/rush'], ['passing', 'passingTouchdowns', 'Pass TD'], ['rushing', 'rushingTouchdowns', 'Rush TD']]],
     ['Defense', [['opp:passing', 'totalPointsPerGame', 'Pts/g'], ['opp:passing', 'yardsPerGame', 'Yds/g'], ['opp:passing', 'netPassingYardsPerGame', 'Pass yds/g'], ['opp:rushing', 'rushingYardsPerGame', 'Rush yds/g'],
       ['defensive', 'sacks', 'Sacks'], ['defensive', 'tacklesForLoss', 'TFL'], ['defensiveInterceptions', 'interceptions', 'INT'], ['general', 'fumblesRecovered', 'Fum rec']]],
-    ['Situational', [['miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['miscellaneous', 'fourthDownConvPct', '4th dn %'], ['miscellaneous', 'redzoneScoringPct', 'Red zone %'], ['miscellaneous', 'turnOverDifferential', 'TO +/-'], ['miscellaneous', 'totalPenaltyYards', 'Pen yds'], ['kicking', 'fieldGoalPct', 'FG %']]]],
+    // Situational, both ways: how often they convert, and how often opponents convert against them.
+    ['Situational Offense', [['miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['miscellaneous', 'fourthDownConvPct', '4th dn %'], ['miscellaneous', 'redzoneScoringPct', 'Red zone %'], ['kicking', 'fieldGoalPct', 'FG %'], ['miscellaneous', 'totalPenaltyYards', 'Pen yds']]],
+    ['Situational Defense', [['opp:miscellaneous', 'thirdDownConvPct', '3rd dn %'], ['opp:miscellaneous', 'fourthDownConvPct', '4th dn %'], ['miscellaneous', 'totalTakeaways', 'Takeaways'], ['miscellaneous', 'turnOverDifferential', 'TO +/-']]]],
   basketball: [['Offense', [['offensive', 'avgPoints', 'PPG'], ['offensive', 'fieldGoalPct', 'FG %'], ['offensive', 'threePointFieldGoalPct', '3PT %'], ['offensive', 'freeThrowPct', 'FT %'], ['offensive', 'avgAssists', 'APG'], ['offensive', 'avgTurnovers', 'TOPG']]],
     ['Defense & boards', [['general', 'avgRebounds', 'RPG'], ['defensive', 'avgSteals', 'SPG'], ['defensive', 'avgBlocks', 'BPG']]]],
   hockey: [['Offense', [['offensive', 'goals', 'Goals'], ['offensive', 'assists', 'Assists'], ['offensive', 'shootingPct', 'Shooting %'], ['offensive', 'powerPlayGoals', 'PPG'], ['offensive', 'faceoffPercent', 'FO %']]],
@@ -2514,7 +2516,8 @@ export async function getTeamStats(lg, season, group) {
       ['PASS/G', 'Pass yards allowed per game', teams.some((t) => t.opp['passing.netPassingYardsPerGame']) ? 'passing.netPassingYardsPerGame' : 'passing.passingYardsPerGame'], ['RUSH/G', 'Rush yards allowed per game', 'rushing.rushingYardsPerGame'],
       ['YDS/RUSH', 'Yards per rush allowed', 'rushing.yardsPerRushAttempt'], ['CMP%', 'Completion % allowed', 'passing.completionPct'],
       ['PASS TD', 'Passing touchdowns allowed', 'passing.passingTouchdowns'], ['RUSH TD', 'Rushing touchdowns allowed', 'rushing.rushingTouchdowns'],
-      ['SACK', 'Sacks', 'passing.sacks', true], ['INT', 'Interceptions', 'passing.interceptions', true]].filter((x) => teams.some((t) => t.opp[x[2]]));
+      ['SACK', 'Sacks', 'passing.sacks', true], ['INT', 'Interceptions', 'passing.interceptions', true],
+      ['3RD%', '3rd down % allowed', 'miscellaneous.thirdDownConvPct'], ['4TH%', '4th down % allowed', 'miscellaneous.fourthDownConvPct']].filter((x) => teams.some((t) => t.opp[x[2]]));
     if (D.length >= 3) {
       const trim = (v) => (/^-?\d+\.\d{2,}$/.test(v) ? String(Math.round(Number(v) * 10) / 10) : v);
       teams.forEach((t) => { t.stats.defense = D.map((x) => trim(t.opp[x[2]] ?? '')); });

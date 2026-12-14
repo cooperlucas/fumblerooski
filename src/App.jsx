@@ -1501,6 +1501,19 @@ function PlayerPage({ lg, id, season: startYr = '' }) {
     if (Number(pl.replace(/^T/, '')) > 150) return '150+'; // like ESPN: past 150th it's just "150+"
     return pl.startsWith('T') ? 'T' + ordinal(Number(pl.slice(1))) : ordinal(Number(pl));
   };
+  // The feed leaves some players unranked (no rank on his 90 catches): rank those tiles on our own leader boards instead.
+  const missKeys = [...new Set((d?.summary?.items || []).filter((x) => !x.rank && !qualKey(lg, x.key, d.summary.items)).map((x) => pastBoard(lg, x.key, d.summary.items)).filter(Boolean))];
+  const mq = useQuery(missKeys.length ? `missranks:${lg}:${missKeys.join(',')}` : null,
+    async () => Object.fromEntries(await Promise.all(missKeys.map(async (k) => { try { return [k, await getDeepLeader(lg, k)]; } catch { return [k, null]; } }))), () => 600000);
+  const missRank = (k) => {
+    const board = k && mq.data?.[k];
+    if (!board?.length) return null;
+    const i = board.findIndex((r) => r.player?.id === String(id));
+    if (i < 0) return board.length >= 150 ? '150+' : null;
+    const pl = places(board.map((r) => r.value))[i];
+    if (Number(pl.replace(/^T/, '')) > 150) return '150+';
+    return pl.startsWith('T') ? 'T' + ordinal(Number(pl.slice(1))) : ordinal(Number(pl));
+  };
   const career = d?.career || [];
   // One season picker drives both the Season and Game Log tabs. '' = the latest season.
   // Opened from a past season's leaders: start on that season.
@@ -1601,8 +1614,8 @@ function PlayerPage({ lg, id, season: startYr = '' }) {
 
             {tab === 'season' ? (
               <>
-                {!tileYr && d.summary.items.length ? <div className="tiles">{d.summary.items.map((x) => <div className="tile" key={x.label}><b>{pct1(x.label, x.value)}</b><span>{x.label}</span>{(qualKey(lg, x.key, d.summary.items) ? qRank(qualKey(lg, x.key, d.summary.items)) : x.rank) ? (() => {
-                  const qr = qualKey(lg, x.key, d.summary.items) ? qRank(qualKey(lg, x.key, d.summary.items)) : null;
+                {!tileYr && d.summary.items.length ? <div className="tiles">{d.summary.items.map((x) => <div className="tile" key={x.label}><b>{pct1(x.label, x.value)}</b><span>{x.label}</span>{(qualKey(lg, x.key, d.summary.items) ? qRank(qualKey(lg, x.key, d.summary.items)) : x.rank || missRank(pastBoard(lg, x.key, d.summary.items))) ? (() => {
+                  const qr = qualKey(lg, x.key, d.summary.items) ? qRank(qualKey(lg, x.key, d.summary.items)) : !x.rank ? missRank(pastBoard(lg, x.key, d.summary.items)) : null;
                   const txt = qr ? `${qr} in ${LEAGUE[lg].college && lg === 'cfb' ? 'FBS' : LEAGUE[lg].short}` : `${x.rank > 150 ? '150+' : `${x.tied ? 'T' : ''}${ordinal(x.rank)}`} in ${LEAGUE[lg].college && lg === 'cfb' ? 'FBS' : LEAGUE[lg].short}`;
                   const k = boardFor(x.key, d.summary.items, leaderCats, lg);
                   return k ? <button className={'trank tlink' + (txt.length >= 12 ? ' long' : '')} onClick={() => go(`leaders/${lg}/${k}/${id}`)} aria-label={`${txt}: see the ${x.label} leaders`}>{txt}</button> : <em className={'trank' + (txt.length >= 12 ? ' long' : '')}>{txt}</em>;
