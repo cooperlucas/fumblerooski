@@ -12,7 +12,6 @@ const CORE = 'https://sports.core.api.espn.com/v2/sports';
 // Push services we will send to (a subscription naming any other host is refused).
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|web\.push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/;
 const KINDS = ['start', 'close', 'final'];
-const RZ_CRON = '*/2 * * * *';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
@@ -63,8 +62,8 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    // Its own schedule, so it gets its own budget of outside requests: the college red zone table, a dozen games at a time.
-    if (event?.cron === RZ_CRON) { if (env.DB) ctx.waitUntil(rzStep(env).catch(() => {})); return; }
+    // Every other minute, the college red zone table too: a dozen games' drives, well inside the run's outside-request budget.
+    if (env.DB && new Date(event?.scheduledTime || Date.now()).getUTCMinutes() % 2 === 0) ctx.waitUntil(rzStep(env).catch(() => {}));
     if (!env.DB || !env.VAPID_PRIVATE_KEY) return;
     ctx.waitUntil(run(env));
   },

@@ -10,7 +10,7 @@
     "not_found_handling": "404-page",
     "run_worker_first": ["/api/*"]
   },
-  "triggers": { "crons": ["* * * * *", "*/2 * * * *"] },
+  "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [
     { "binding": "DB", "database_name": "fumblerooski", "database_id": "3b2066d1-b0fd-49d0-9ee8-bf2d9ec6e9cc" }
   ],

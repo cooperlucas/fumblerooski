@@ -5,7 +5,7 @@ import { tallyDrives } from '../src/data/redzone.js';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports/football/college-football';
 const get = async (u) => { const r = await fetch(u, { headers: { accept: 'application/json' } }); if (!r.ok) throw new Error(`${r.status} ${u}`); return r.json(); };
-const PER_RUN = 14; // summaries a run, well under the free plan's 50 outside requests
+const PER_RUN = 12; // summaries a run; with the alert check that still leaves room under the free plan's 50 outside requests
 
 let ready = null;
 function setup(db) {
