@@ -1431,13 +1431,9 @@ function TeamSeason({ lg, id, season, past = '', team }) {
     const items = [...g.items];
     const at = Math.max(0, items.findIndex((x) => /^(3rd|4th) dn/.test(x.label)) + 2);
     const add = [];
-    // The feed's own rates (NFL) count trips a little differently: only show our trip count next to our own rates.
-    const ours = !items.some((x) => x.label === 'Red zone %');
-    if (ours) add.push({ label: 'Red zone %', value: rzPct(box.scored, box.trips), rank: 0 });
     if (!items.some((x) => x.label === 'RZ TD %')) add.push({ label: 'RZ TD %', value: rzPct(box.td, box.trips), rank: 0 });
     add.push({ label: 'Pts/trip', value: (box.pts / box.trips).toFixed(2), rank: 0 });
-    if (ours) add.push({ label: 'RZ trips', value: String(box.trips), rank: 0 });
-    const end = items.findLastIndex((x) => /^(Red zone %|RZ TD %)$/.test(x.label));
+    const end = items.findLastIndex((x) => x.label === 'RZ TD %');
     items.splice(end >= 0 ? end + 1 : Math.min(at, items.length), 0, ...add);
     return { ...g, items };
   });
