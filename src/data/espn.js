@@ -1733,7 +1733,8 @@ function normCareer(d) {
       year: Number(x.season?.year) || 0,
       season: String(x.season?.displayName || x.season?.year || ''),
       teamId: String(x.teamId ?? x.team?.id ?? ''), teamSlug: String(x.teamSlug || ''),
-      team: String(x.team?.abbreviation || x.teamAbbreviation || '').toUpperCase(),
+      // A traded player's season comes as one row per team plus a combined row, which names no team: call that one TOT.
+      team: /totals?$/i.test(String(x.teamSlug || '')) ? 'TOT' : String(x.team?.abbreviation || x.teamAbbreviation || '').toUpperCase(),
       stats: (x.stats || []).map((v) => String(v ?? '')),
     })).filter((r) => r.stats.length).sort((x, y) => x.year - y.year),
     totals: Array.isArray(c.totals) && c.totals.length ? c.totals.map((v) => String(v ?? '')) : null,
