@@ -3,7 +3,7 @@ import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disa
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useUfcRankings, ufcStanding, getUfcRankings, firstDivs } from './data/ufcRanks.js';
 import { LEAGUES, LEAGUE } from './data/leagues.js';
-import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getFighter, getFightHistory, getFightEvents, getFightCard, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getRedZoneTrips, getRedZoneLeague, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
+import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getFighter, getFightHistory, getNhlStars, getFightEvents, getFightCard, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getRedZoneTrips, getRedZoneLeague, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
@@ -3025,8 +3025,24 @@ function BoxScore({ box, game, sport }) {
 }
 
 // A finished game's top performers, face to face: one stat per row, each team's best on its own side. Hockey: three stars.
-function GameLeaders({ leaders, game, onBox }) {
+function GameLeaders({ leaders: picked, game, onBox }) {
   const covered = useCovered(game.lg);
+  // NHL: the league's official three stars when we can get them; our own pick from the box score otherwise.
+  const off = useQuery(picked?.stars && game.lg === 'nhl' ? `nhlstars:${game.id}` : null, () => getNhlStars(game).catch(() => null), () => 0);
+  const leaders = useMemo(() => {
+    const st = off.data;
+    if (!st || !picked?.stars) return picked;
+    const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+    const last = (x) => norm(String(x || '').split(/\s+/).slice(-1)[0]);
+    const sideOf = (abbr) => { const a = String(abbr).toUpperCase(); const al = { NJD: 'NJ', TBL: 'TB', SJS: 'SJ', LAK: 'LA', UTA: 'UTAH' }; return [game.away, game.home].find((t) => t.abbr === a || t.abbr === al[a]) || null; };
+    const stars = st.map((s) => {
+      const team = sideOf(s.team);
+      const tid = team ? String(team.id) : '';
+      const p = (picked.roster || []).find((r) => r.tid === tid && (last(r.full || r.name) === last(s.name)) && (!s.jersey || !r.jersey || String(r.jersey) === s.jersey));
+      return { id: p?.id || '', name: p?.name || s.name, pos: p?.pos || s.pos, jersey: p?.jersey || s.jersey, val: '', sub: s.line, star: s.star, tid };
+    });
+    return stars.every((x) => x.tid) ? { ...picked, stars } : picked;
+  }, [picked, off.data, game]);
   const who = (it, team, right) => {
     if (!it) return <div className={'glp none' + (right ? ' r' : '')}><span className="glv">-</span><span className="gln">None</span></div>;
     const open = it.id && isCovered(covered, team.id) ? () => go(`player/${game.lg}/${it.id}`) : null;
@@ -3047,7 +3063,7 @@ function GameLeaders({ leaders, game, onBox }) {
           const team = it.tid === String(game.away.id) ? game.away : game.home;
           const open = it.id && isCovered(covered, team.id) ? () => go(`player/${game.lg}/${it.id}`) : null;
           const body = <><PlayerChip p={{ jersey: it.jersey, pos: it.pos, color: liveColor(team) }} /><span className="glst"><span className="stars" aria-label={`${it.star} star${it.star > 1 ? 's' : ''}`}>{'\u2605'.repeat(it.star)}</span><span className="gln">{it.name}<small>{'\u00a0'}{it.pos} {'\u00b7'} {team.abbr}</small></span><span className="gls">{String(it.sub || '').replace(/, /g, ' \u00b7 ')}</span></span></>;
-          return open ? <button key={it.id} className="glstar" onClick={open}>{body}</button> : <div key={it.id} className="glstar">{body}</div>;
+          return open ? <button key={it.star} className="glstar" onClick={open}>{body}</button> : <div key={it.star} className="glstar">{body}</div>;
         }) : (
           <>
             <div className="glhead"><span style={{ color: `color-mix(in srgb, ${liveColor(game.away)} 62%, var(--ink))` }}>{game.away.name}</span><span style={{ color: `color-mix(in srgb, ${liveColor(game.home)} 62%, var(--ink))` }}>{game.home.name}</span></div>

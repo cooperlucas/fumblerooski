@@ -7,6 +7,7 @@ import { LEAGUE } from '../src/data/leagues.js';
 import { dueAlerts, alertText } from './alerts.js';
 import { rzStep, rzTable } from './redzone.js';
 import { ufcStep, ufcRankings } from './ufc.js';
+import { nhlStars } from './nhl.js';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports';
 const CORE = 'https://sports.core.api.espn.com/v2/sports';
@@ -35,6 +36,9 @@ export default {
       let keyOk = false;
       try { const k = JSON.parse(env.VAPID_PRIVATE_KEY || ''); keyOk = k?.kty === 'EC' && !!k.d && !!k.x && !!k.y; } catch { /* not JSON */ }
       return json({ ok: !!(env.DB && keyOk), database: !!env.DB, key: env.VAPID_PRIVATE_KEY ? (keyOk ? 'ok' : 'set but not valid JSON key') : 'missing' });
+    }
+    if (url.pathname === '/api/nhl/stars' && req.method === 'GET') {
+      try { return await nhlStars(url, ctx); } catch (e) { return json({ stars: [], error: String(e?.message || e) }, 502); }
     }
     if (url.pathname === '/api/ufc/rankings' && req.method === 'GET') {
       if (!env.DB) return json({ ok: false, error: 'No database.' }, 503);

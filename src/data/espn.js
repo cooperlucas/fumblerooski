@@ -3533,6 +3533,14 @@ function soccerScoring(events, game) {
   }
   return out;
 }
+// The NHL's own three stars, through our worker (the league's site doesn't answer browsers). Null when there aren't any.
+export async function getNhlStars(game) {
+  const date = new Date(game.date).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const r = await fetch(`/api/nhl/stars?date=${date}&away=${encodeURIComponent(game.away.abbr)}&home=${encodeURIComponent(game.home.abbr)}`, { headers: { accept: 'application/json' } });
+  if (!r.ok) return null;
+  const d = await r.json();
+  return d?.stars?.length === 3 ? d.stars : null;
+}
 export function gameLeaders(data, game, lg, plusMinus) {
   const L = LEAGUE[lg];
   if (game.state !== 'final') return null;
@@ -3599,6 +3607,10 @@ export function gameLeaders(data, game, lg, plusMinus) {
     cat('Saves', (r) => stat(r, 'saves'), (r) => `${stat(r, 'shotsFaced') || stat(r, 'saves') + stat(r, 'goalsConceded')} SOGA`);
   } else if (L.sport === 'hockey') {
     const winner = num(game.away.score) > num(game.home.score) ? teamIds[0] : teamIds[1];
+    // The game-winner: the winning team's goal that put them ahead for good (one more than the loser's total). Not in a shootout.
+    const loserGoals = Math.min(num(game.away.score), num(game.home.score));
+    const wGoals = (data.plays || []).filter((q) => q.scoringPlay === true && String(q.team?.id) === winner && Number(q.period?.number || 0) < 5);
+    const gwg = String(wGoals[loserGoals]?.participants?.[0]?.athlete?.id || '');
     const cand = [];
     for (const t of teamIds) for (const p of players(t)) {
       const sk = p.by.forwards || p.by.defenses || p.by.skaters;
@@ -3608,7 +3620,8 @@ export function gameLeaders(data, game, lg, plusMinus) {
         cand.push({ p, score: sv * 0.1 - num(gk.GA) * 0.9 + (t === winner ? 1.5 : 0) + (num(gk.GA) === 0 ? 1 : 0), line: `${sv} Saves, ${gk['SV%'] != null && gk['SV%'] !== '' ? String(gk['SV%']).replace(/^0\./, '.') : (sv / num(gk.SA)).toFixed(3).replace(/^0/, '')} SV%`, tid: t });
       } else if (sk) {
         const g = num(sk.G), a = num(sk.A);
-        if (g + a > 0 || num(sk.SOG) >= 5) cand.push({ p, score: g * 2 + a + num(sk.SOG) * 0.1 + (t === winner ? 0.05 : 0), line: `${g} ${g === 1 ? 'Goal' : 'Goals'}, ${a} ${a === 1 ? 'Assist' : 'Assists'}`, tid: t });
+        const won = gwg && String(p.id) === gwg;
+        if (g + a > 0 || num(sk.SOG) >= 5) cand.push({ p, score: g * 2 + a + num(sk.SOG) * 0.1 + (t === winner ? 0.05 : 0) + (won ? 1.5 : 0), line: `${g} ${g === 1 ? 'Goal' : 'Goals'}, ${a} ${a === 1 ? 'Assist' : 'Assists'}${won ? ' \u00b7 GWG' : ''}`, tid: t });
       }
     }
     cand.sort((x, y) => y.score - x.score);
@@ -3621,7 +3634,9 @@ export function gameLeaders(data, game, lg, plusMinus) {
       if (w) pick = [w, ...pick.filter((c) => c !== w)].slice(0, 2).sort((x, y) => y.score - x.score);
     }
     const stars = (top ? [top, ...pick] : []).map((c, i) => ({ ...item(c.p, '', c.line), star: i + 1, tid: c.tid }));
-    return stars.length ? { stars } : null;
+    // Everyone who played, so the league's official stars (looked up separately) can be matched to their pages.
+    const roster = teamIds.flatMap((t) => players(t).map((p) => ({ ...item(p, '', ''), tid: t, full: p.name })));
+    return stars.length ? { stars, roster } : null;
   }
   return rows.length ? { rows } : null;
 }
