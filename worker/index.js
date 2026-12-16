@@ -10,7 +10,6 @@ import { ufcStep, ufcRankings } from './ufc.js';
 import { nhlStars } from './nhl.js';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports';
-const CORE = 'https://sports.core.api.espn.com/v2/sports';
 // Push services we will send to (a subscription naming any other host is refused).
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|web\.push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/;
 const KINDS = ['start', 'close', 'final'];
@@ -22,6 +21,7 @@ function setup(db) {
   ready = ready || db.batch([
     db.prepare('CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, p256dh TEXT, auth TEXT, teams TEXT, kinds TEXT, updated INTEGER)'),
     db.prepare('CREATE TABLE IF NOT EXISTS watch (team TEXT PRIMARY KEY, gid TEXT, start INTEGER, checked INTEGER)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, at INTEGER)'),
     db.prepare('CREATE TABLE IF NOT EXISTS games (gid TEXT PRIMARY KEY, lg TEXT, start INTEGER, away TEXT, home TEXT, state TEXT, sent TEXT, updated INTEGER)'),
   ]).catch((e) => { ready = null; throw e; });
   return ready;
@@ -149,28 +149,22 @@ export async function run(env) {
   const games = ((await db.prepare(`SELECT * FROM games WHERE gid IN (${gids.map(() => '?').join(',')}) AND state != 'post' AND start <= ? AND start > ?`).bind(...gids, now + 2 * 60e3, now - 8 * 3600e3).all()).results || [])
     .sort((a, b) => a.updated - b.updated).slice(0, GAMES);
 
+  const log = [];
   for (const g of games) {
     const L = LEAGUE[g.lg]; if (!L) continue;
     const away = JSON.parse(g.away), home = JSON.parse(g.home);
-    const base = `${CORE}/${L.sport}/leagues/${L.slug}/events/${g.gid}/competitions/${g.gid}`;
-    let st, as, hs;
-    try {
-      [st, as, hs] = await Promise.all([get(`${base}/status`), get(`${base}/competitors/${away.id}/score`).catch(() => null), get(`${base}/competitors/${home.id}/score`).catch(() => null)]);
-    } catch { continue; }
-    const now2 = { state: st.type?.state || 'pre', period: Number(st.period) || 0, clock: Number(st.clock) || 0, away: Number(as?.value) || 0, home: Number(hs?.value) || 0 };
-    // Football, late: who has the ball decides how close counts as close.
-    if (L.sport === 'football' && now2.state === 'in' && now2.period >= L.periods && !JSON.parse(g.sent || '[]').includes('close')) {
-      try {
-        const sit = await get(`${base}/situation`);
-        let ref = sit.team?.$ref || '';
-        // No team on the situation: the last play's ending spot says who has it.
-        if (!ref && sit.lastPlay?.$ref) { const pl = await get(String(sit.lastPlay.$ref).replace(/^http:/, 'https:')); ref = pl.end?.team?.$ref || pl.team?.$ref || ''; }
-        const tid = /teams\/(\d+)/.exec(String(ref))?.[1];
-        now2.ball = tid === away.id ? 'away' : tid === home.id ? 'home' : null;
-      } catch { /* unknown: the stricter rule applies */ }
-    }
+    // The site API's one-game scoreboard: status, scores and (football) who has the ball in one small request. The core
+    // API this used before never answered from Cloudflare, so no game ever moved past "pre".
+    let c;
+    try { c = (await get(`${SITE}/${L.sport}/${L.slug}/scoreboard/${g.gid}`)).competitions?.[0]; } catch (e) { log.push(`${g.gid} fetch ${String(e?.message || e).slice(0, 80)}`); continue; }
+    if (!c) { log.push(`${g.gid} no competition`); continue; }
+    const st = c.status || {};
+    const score = (id) => Number(c.competitors?.find((x) => String(x.team?.id || x.id) === id)?.score) || 0;
+    const now2 = { state: st.type?.state || 'pre', period: Number(st.period) || 0, clock: Number(st.clock) || 0, away: score(away.id), home: score(home.id) };
+    if (L.sport === 'football') { const pos = String(c.situation?.possession || ''); now2.ball = pos === away.id ? 'away' : pos === home.id ? 'home' : null; }
     const sent = JSON.parse(g.sent || '[]');
     const due = dueAlerts({ state: g.state, sent }, now2, L.sport, L.periods);
+    if (now2.state !== g.state) log.push(`${g.gid} ${g.state}->${now2.state}`);
     await db.prepare('UPDATE games SET state = ?, sent = ?, updated = ? WHERE gid = ?').bind(now2.state, JSON.stringify([...sent, ...due]), Date.now(), g.gid).run();
     if (!due.length) continue;
     const keys = [`${g.lg}:${away.id}`, `${g.lg}:${home.id}`];
@@ -178,7 +172,15 @@ export async function run(env) {
     for (const kind of due) {
       const t = alertText(kind, { away, home, awayScore: now2.away, homeScore: now2.home }, st.type?.shortDetail || '');
       const msg = { ...t, url: `/#/game/${g.lg}/${g.gid}`, tag: `${g.gid}:${kind}`, topic: `g${g.gid}` };
-      await Promise.allSettled(to.filter((s) => JSON.parse(s.kinds || '[]').includes(kind)).map((s) => push(env, s, msg)));
+      const res = await Promise.allSettled(to.filter((s) => JSON.parse(s.kinds || '[]').includes(kind)).map((s) => push(env, s, msg)));
+      log.push(`${g.gid} ${kind} -> ${res.map((r) => (r.status === 'fulfilled' ? r.value.status : String(r.reason?.message || r.reason).slice(0, 60))).join(',') || 'nobody'}`);
     }
+  }
+  // What happened, for checking from the dashboard: the last 40 lines.
+  if (log.length) {
+    const row = await db.prepare("SELECT v FROM kv WHERE k = 'alerts_log'").first().catch(() => null);
+    const old = row ? JSON.parse(row.v || '[]') : [];
+    const at = new Date().toISOString().slice(5, 16);
+    await db.prepare("INSERT INTO kv (k, v, at) VALUES ('alerts_log', ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at").bind(JSON.stringify([...old, ...log.map((l) => `${at} ${l}`)].slice(-40)), Date.now()).run().catch(() => {});
   }
 }

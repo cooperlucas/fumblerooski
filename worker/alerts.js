@@ -33,7 +33,8 @@ export function dueAlerts(prev, now, sport, periods) {
     }
     if (r && r.late(now.period || 0, now.clock ?? 0, periods || 0) && diff <= margin) out.push('close');
   }
-  if (now.state === 'post' && was === 'in' && !sent.has('final')) out.push('final');
+  // A game seen before it started that is now over still gets its final, even if no check caught it live.
+  if (now.state === 'post' && (was === 'in' || was === 'pre') && !sent.has('final')) out.push('final');
   return out;
 }
 

@@ -27,6 +27,8 @@ test('alerts: start, close late, final, each once', () => {
   assert.deepEqual(dueAlerts({ state: 'in', sent: ['start'] }, { state: 'post', period: 4, clock: 0, away: 24, home: 21 }, 'football', 4), ['final']);
   // a final seen cold (alerts turned on after the game) does not fire
   assert.deepEqual(dueAlerts(null, { state: 'post', period: 4, clock: 0, away: 24, home: 21 }, 'football', 4), []);
+  // Missed it live: still the final.
+  assert.deepEqual(dueAlerts({ state: 'pre', sent: [] }, { state: 'post', period: 4, clock: 0, away: 24, home: 21 }, 'football', 4), ['final']);
 });
 
 test('alerts: wording', () => {
