@@ -27,32 +27,15 @@ const PAGES = [
     ],
   },
   {
-    slug: 'ad-free-sports-scores',
-    title: 'Ad-Free Sports Scores App',
-    h1: 'Ad-free sports scores',
-    description: 'Live sports scores with no ads, no account and no clutter. Fumblerooski covers the NFL, college football, NBA, college basketball, MLB, NHL and soccer, free.',
-    lead: 'No banner ads, no video ads, no pop-ups, no account. You open it and the scores are on the first screen.',
-    body: [
-      ['Built to be fast', 'Fumblerooski loads scores the moment you open it. No splash ads, no autoplay video, no wall asking you to sign in. Live games refresh on their own.'],
-      ['Everything a fan checks', 'Scores and schedules, a live game tracker for football, shot charts for basketball, box scores and play-by-play, team stats, standings, conference and poll rankings, and league leaders that only count players who actually qualify.'],
-      ['Your teams first', 'Pin your teams and their games sit at the top, including their next game coming up this week. Turn on alerts from the home screen app to hear when they start, when it is close late, and the final score.'],
-    ],
-    faq: [
-      ['Are there any ads in Fumblerooski?', 'No. The app has no ads of any kind.'],
-      ['Do I need an account?', 'No. There is nothing to sign up for. Your pinned teams and settings stay on your own phone.'],
-      ['Which sports does it cover?', 'NFL, college football, NBA, men\'s and women\'s college basketball, MLB, NHL, WNBA and major soccer leagues.'],
-    ],
-  },
-  {
     slug: 'd2-d3-college-football-scores',
     title: 'D2 and D3 College Football Scores, Live',
     h1: 'Division II and III college football scores',
-    description: 'Live Division II and Division III college football scores, schedules, standings and box scores, plus FCS and FBS. Filter by conference. Free, no ads, no betting odds.',
+    description: 'Live Division II and Division III college football scores, schedules, standings and box scores, plus FCS and FBS. Filter by conference. Free, no betting odds.',
     lead: 'Small-college football gets the same treatment as the big schools: live scores, box scores, standings and conference filters for FCS, D-II and D-III.',
     body: [
       ['Every division, one schedule', 'On the college football schedule, pick FBS, FCS, Division II or Division III from the games filter. Each division shows its own week of games, and the conference list switches to that division, so you can see just the OAC, the WIAC, the GLIAC or any other conference.'],
       ['Follow your small school', 'Pin a D-II or D-III team and its games show up at the top of your scores, with its schedule, results and standings on its team page. Most scores apps bury these games or skip them entirely.'],
-      ['Built by a football coach', 'Fumblerooski was made by a high school football coach who wanted small-college games treated like the big ones. It is free, with no ads and no betting odds.'],
+      ['Built by a football coach', 'Fumblerooski was made by a high school football coach who wanted small-college games treated like the big ones. It is free, with no betting odds.'],
     ],
     faq: [
       ['Where can I find Division III football scores?', 'Open fumblerooski.app, go to College Football, then Schedule, and pick Division III from the games filter.'],
@@ -64,17 +47,17 @@ const PAGES = [
   },
   {
     slug: 'sports-app-for-kids',
-    title: 'A Sports App Safe for Kids: No Gambling, No Ads',
+    title: 'A Sports App Safe for Kids: No Gambling, No Betting Lines',
     h1: 'A sports app you can hand to your kid',
-    description: 'Fumblerooski is a sports scores app with no gambling, no betting lines, no ads and no chat. Safe for young fans who love the NFL, college football, NBA and more.',
+    description: 'Fumblerooski is a sports scores app with no gambling, no betting lines and no chat. Safe for young fans who love the NFL, college football, NBA and more.',
     lead: 'Kids who love sports end up in sports apps, and sports apps are now full of betting. Fumblerooski has none of it.',
     body: [
-      ['What it leaves out', 'No betting lines or odds. No sportsbook or casino ads, or ads of any kind. No chat, comments or messages, and no way to contact other users. No account, so nothing to sign up for and no personal information collected.'],
+      ['What it leaves out', 'No betting lines or odds. No sportsbook or casino ads. No chat, comments or messages, and no way to contact other users. No account, so nothing to sign up for and no personal information collected.'],
       ['What it keeps in', 'The fun part: live scores, a live game tracker with a field view, player and team stats, standings and league leaders. Young fans can follow their favorite teams and players and actually learn the stats.'],
       ['Made by a coach', 'Fumblerooski was built by a high school football coach who wanted a sports app he would be fine with his players using.'],
     ],
     faq: [
-      ['Is Fumblerooski safe for kids?', 'It was made to be. There is no betting content, no ads, no chat and no account, and it collects nothing about who uses it.'],
+      ['Is Fumblerooski safe for kids?', 'It was made to be. There is no betting content, no chat and no account, and it collects nothing about who uses it.'],
       ['Does it cost anything?', 'No. It is free.'],
       ['Does it work on iPhone and Android?', 'Yes. Open fumblerooski.app and add it to your home screen.'],
     ],

@@ -398,7 +398,7 @@ function FitBrand() {
 }
 function FitTagline() {
   const ref = useFit(10, 7, 2);
-  return <div ref={ref} className="tagline">Pure sports · No odds · No ads</div>;
+  return <div ref={ref} className="tagline">Pure sports · No odds</div>;
 }
 // Tap the top bar (anywhere but its buttons) to jump back to the top, like tapping the status bar in a native app.
 // (Tapping the iPhone's clock does the same: the window is what scrolls.)

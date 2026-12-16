@@ -1,4 +1,4 @@
-// The promise: no odds, no ads. Everything from the feed passes through here before it reaches a screen.
+// The promise: no odds. Everything from the feed passes through here before it reaches a screen.
 // scrub() drops betting data by key. cleanText() drops any sentence that talks about betting. Fail closed.
 
 const BLOCK_KEYS = /^(odds|oddsDetails|pickcenter|againstTheSpread|predictor|winprobability|betting|bettingOdds|futures|spread|overUnder|moneyline|pointSpread|sportsbook|sportsbooks)$/i;

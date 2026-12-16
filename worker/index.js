@@ -61,7 +61,7 @@ export default {
         const { endpoint } = await req.json();
         const s = await env.DB.prepare('SELECT * FROM subs WHERE endpoint = ?').bind(String(endpoint || '')).first();
         if (!s) return json({ ok: false, error: 'Not subscribed.' }, 404);
-        const r = await push(env, s, { title: 'Alerts are on', body: 'You\'ll hear about your teams here. No odds, no ads.', url: '/' });
+        const r = await push(env, s, { title: 'Alerts are on', body: 'You\'ll hear about your teams here. No odds.', url: '/' });
         return json({ ok: r.ok, status: r.status });
       }
       return json({ ok: false, error: 'Not found' }, 404);

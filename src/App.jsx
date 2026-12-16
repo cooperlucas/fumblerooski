@@ -4126,7 +4126,7 @@ function About() {
   return (
     <>
       <section className="card pad" style={{ marginTop: 4 }}>
-        <p className="prose"><b>Pure sports. No odds. No ads.</b> Scores, standings and schedules for the teams you care about, and nothing that tells you what to bet.</p>
+        <p className="prose"><b>Pure sports. No odds.</b> Scores, standings and schedules for the teams you care about, and nothing that tells you what to bet.</p>
         <p className="prose">Betting lines are stripped out before anything reaches your screen. Your pinned teams are saved on this device only. There are no accounts and no tracking. <a className="plink" href="./privacy.html">Privacy</a></p>
         <p className="prose">Teams show as colors and abbreviations, not logos.</p>
       </section>

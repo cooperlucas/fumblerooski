@@ -1,7 +1,7 @@
 {
   "name": "Fumblerooski",
   "short_name": "Rooski",
-  "description": "Pure sports. No odds. No ads.",
+  "description": "Pure sports. No odds.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

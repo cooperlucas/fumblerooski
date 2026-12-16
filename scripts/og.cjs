@@ -28,7 +28,7 @@ const html = `<!doctype html><html><head>
   .tag { margin-top: 22px; font-size: 34px; font-weight: 800; font-style: italic; letter-spacing: 0.08em; text-transform: uppercase; color: #F5C04A; }
 </style></head><body>
   <div class="stripes top"></div><div class="stripes bot"></div>
-  <div class="row">${svg}<div><h1 class="brand">Fumblerooski</h1><div class="tag">Pure sports · No odds · No ads</div></div></div>
+  <div class="row">${svg}<div><h1 class="brand">Fumblerooski</h1><div class="tag">Pure sports · No odds</div></div></div>
 </body></html>`;
 
 (async () => {

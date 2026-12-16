@@ -1,6 +1,6 @@
 # Fumblerooski
 
-Pure sports. No odds. No ads. A phone-first web app for live scores, standings, schedules and game pages.
+Pure sports. No odds. A phone-first web app for live scores, standings, schedules and game pages.
 
 This is milestone 1 of the launch checklist: the prototype's screens running on real data.
 
