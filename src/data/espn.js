@@ -3617,7 +3617,9 @@ export function gameLeaders(data, game, lg, plusMinus) {
       const gk = p.by.goalies;
       if (gk && num(gk.SA) > 0) {
         const sv = num(gk.SV) || num(gk.SA) - num(gk.GA);
-        cand.push({ p, score: sv * 0.1 - num(gk.GA) * 0.9 + (t === winner ? 1.5 : 0) + (num(gk.GA) === 0 ? 1 : 0), line: `${sv} Saves, ${gk['SV%'] != null && gk['SV%'] !== '' ? String(gk['SV%']).replace(/^0\./, '.') : (sv / num(gk.SA)).toFixed(3).replace(/^0/, '')} SV%`, tid: t });
+        // A goalie rates on workload and save percentage, win or lose: a big night in a loss can still earn a star.
+        const pct = sv / num(gk.SA);
+        cand.push({ p, score: sv * 0.09 + (pct - 0.9) * 30 + (t === winner ? 0.5 : 0) + (num(gk.GA) === 0 ? 1.5 : 0), line: `${sv} Saves, ${gk['SV%'] != null && gk['SV%'] !== '' ? String(gk['SV%']).replace(/^0\./, '.') : (sv / num(gk.SA)).toFixed(3).replace(/^0/, '')} SV%`, tid: t });
       } else if (sk) {
         const g = num(sk.G), a = num(sk.A);
         const won = gwg && String(p.id) === gwg;
@@ -3625,14 +3627,9 @@ export function gameLeaders(data, game, lg, plusMinus) {
       }
     }
     cand.sort((x, y) => y.score - x.score);
-    // Winning team always gets the first star and at least two of the three.
+    // The first star goes to the winning side; the other two to whoever played best, either team.
     const top = cand.find((c) => c.tid === winner) || cand[0];
-    const rest = cand.filter((c) => c !== top);
-    let pick = rest.slice(0, 2);
-    if (top && top.tid === winner && pick.filter((c) => c.tid === winner).length < 1) {
-      const w = rest.find((c) => c.tid === winner);
-      if (w) pick = [w, ...pick.filter((c) => c !== w)].slice(0, 2).sort((x, y) => y.score - x.score);
-    }
+    const pick = cand.filter((c) => c !== top).slice(0, 2);
     const stars = (top ? [top, ...pick] : []).map((c, i) => ({ ...item(c.p, '', c.line), star: i + 1, tid: c.tid }));
     // Everyone who played, so the league's official stars (looked up separately) can be matched to their pages.
     const roster = teamIds.flatMap((t) => players(t).map((p) => ({ ...item(p, '', ''), tid: t, full: p.name })));
