@@ -143,10 +143,11 @@ export async function run(env) {
     } catch { await db.prepare('UPDATE watch SET checked = ? WHERE team = ?').bind(now - 2 * 3600e3 + 10 * 60e3, w.team).run(); } // try again in ten minutes
   }
 
-  // 2) Games under way, or about to be.
-  const gids = [...new Set(((await db.prepare('SELECT gid FROM watch WHERE gid IS NOT NULL').all()).results || []).map((r) => r.gid))];
-  if (!gids.length) return;
-  const games = ((await db.prepare(`SELECT * FROM games WHERE gid IN (${gids.map(() => '?').join(',')}) AND state != 'post' AND start <= ? AND start > ?`).bind(...gids, now + 2 * 60e3, now - 8 * 3600e3).all()).results || [])
+  // 2) Games under way, or about to be. Every game we know of that a followed team is in, not just the one its watch row
+  // points at now: ESPN's "next event" moves on to the following game while one is still being played.
+  const keysOf = (g) => { const a = JSON.parse(g.away), h = JSON.parse(g.home); return [`${g.lg}:${a.id}`, `${g.lg}:${h.id}`]; };
+  const games = ((await db.prepare("SELECT * FROM games WHERE state != 'post' AND start <= ? AND start > ?").bind(now + 2 * 60e3, now - 8 * 3600e3).all()).results || [])
+    .filter((g) => keysOf(g).some((k) => followed.has(k)))
     .sort((a, b) => a.updated - b.updated).slice(0, GAMES);
 
   const log = [];
