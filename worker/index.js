@@ -162,6 +162,8 @@ export async function run(env) {
     const score = (id) => Number(c.competitors?.find((x) => String(x.team?.id || x.id) === id)?.score) || 0;
     const now2 = { state: st.type?.state || 'pre', period: Number(st.period) || 0, clock: Number(st.clock) || 0, away: score(away.id), home: score(home.id) };
     if (L.sport === 'football') { const pos = String(c.situation?.possession || ''); now2.ball = pos === away.id ? 'away' : pos === home.id ? 'home' : null; }
+    // ESPN sometimes flips a live game back to 'pre' for a minute: ignore that, keep it live.
+    if (g.state === 'in' && now2.state === 'pre') continue;
     const sent = JSON.parse(g.sent || '[]');
     const due = dueAlerts({ state: g.state, sent }, now2, L.sport, L.periods);
     if (now2.state !== g.state) log.push(`${g.gid} ${g.state}->${now2.state}`);
