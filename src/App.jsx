@@ -826,7 +826,10 @@ function LeaguePage({ lg, focus, start, startDay, startTourney, startYr }) {
   const [tid0, setTid0] = useSticky('tourney', startTourney || null);
   // The bracket follows the division picked on this page (FBS is the CFP), unless a bracket was picked here.
   const setTid = (id) => { setTid0(id); const t = tourneys.find((x) => x.id === id); if (t && divs.some((d) => d.id === t.div)) setDiv(t.div); };
-  useEffect(() => { if (startTourney) setTid(startTourney); }, [startTourney]);
+  // A link to a bracket opens it, but coming Back to this page keeps the bracket picked here (the link's address still names
+  // the one it opened on).
+  const tidMount = useRef(true);
+  useEffect(() => { const first = tidMount.current; tidMount.current = false; if (startTourney && (!first || tid0 === startTourney)) setTid(startTourney); }, [startTourney]); // eslint-disable-line react-hooks/exhaustive-deps
   const tid = (tourneys.find((t) => t.div && t.div === div) || tourneys.find((t) => t.id === tid0) || tourneys.find((t) => liveTourneys(lg).some((l) => l.id === t.id)) || tourneys[0])?.id;
   const st = useQuery(L.fight ? null : `standings:${lg}${divs.length ? ':' + div : ''}${yr ? ':' + yr : ''}`, () => getStandings(lg, div, yr), () => 600000);
   // NBA Cup groups: only looked up in Cup season (October to early January).
