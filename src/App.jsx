@@ -1994,6 +1994,13 @@ function LiveField({ drives, game, lg, onAll }) {
   const lastKey = d ? `${d.id}:${d.plays.length}` : '';
   // The banner calls out a score, a turnover or a kick for a few seconds, then settles back to who has the ball.
   const [flash, setFlash] = useState(true);
+  const lgid = React.useId().replace(/:/g, '');
+  // The head out in front of the ball: an open, rounded chevron with a soft shadow, no outline.
+  const chev = (dx) => (
+    <>
+      <path d={`M${dx * 12} -6 L${dx * 18} 0 L${dx * 12} 6`} transform="translate(0 1.4)" fill="none" stroke="rgba(12,17,36,.3)" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={`M${dx * 12} -6 L${dx * 18} 0 L${dx * 12} 6`} fill="none" stroke="#fff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+    </>);
   useEffect(() => { setFlash(true); const h = setTimeout(() => setFlash(false), 7000); return () => clearTimeout(h); }, [lastKey]);
   if (!d) return null;
   // Halftime: the drive is over and nobody has the ball. Clear the field and close out the last drive.
@@ -2185,19 +2192,26 @@ function LiveField({ drives, game, lg, onAll }) {
             {handoff && hSpot != null ? (
               <g className="lfmove" style={{ transform: `translate(${X(hSpot)}px, ${ly}px)` }}>
                 <g className="lfball">
-                  <path d={`M${-dirn * 10} -6.5 L${-dirn * 18} 0 L${-dirn * 10} 6.5 Z`} fill="#fff" stroke="#0C1124" strokeWidth="1.3" strokeLinejoin="round" />
+                  {chev(-dirn)}
                   {ball(9.5)}
                 </g>
               </g>
             ) : !half && !defTwo && !kickMine && start != null && at != null ? (
               <>
-                <rect className="lfmove" x="0" y={ly - 2} width="100" height="4" rx="2" fill="#fff" stroke="#0C1124" strokeWidth="1" vectorEffect="non-scaling-stroke"
-                  style={{ transformOrigin: '0 0', transform: `translateX(${Math.min(X(start), X(at))}px) scaleX(${Math.max(0.02, Math.abs(X(at) - X(start)) / 100)})` }} />
-                <circle cx={X(start)} cy={ly} r="3.2" fill="#fff" stroke="#0C1124" strokeWidth="1.3" />
-                {puntBack0 ? null : steps.slice(0, -1).map((p, i) => <circle key={i} cx={X(p.to)} cy={ly} r="1.5" fill="#0C1124" />)}
+                <defs>
+                  <linearGradient id={`lt${lgid}`} x1={X(at) >= X(start) ? 0 : 1} x2={X(at) >= X(start) ? 1 : 0} y1="0" y2="0">
+                    <stop offset="0" stopColor="#fff" stopOpacity=".5" /><stop offset="1" stopColor="#fff" />
+                  </linearGradient>
+                </defs>
+                {/* the drive: a soft trail that brightens toward the ball, over a faint shadow so it reads on the grass */}
+                {[['rgba(12,17,36,.22)', 1.6], [`url(#lt${lgid})`, 0]].map(([f, dy]) => (
+                  <rect key={dy} className="lfmove" x="0" y={ly - 2.5 + dy} width="100" height="5" fill={f}
+                    style={{ transformOrigin: '0 0', transform: `translateX(${Math.min(X(start), X(at))}px) scaleX(${Math.max(0.02, Math.abs(X(at) - X(start)) / 100)})` }} />))}
+                {puntBack0 ? null : steps.slice(0, -1).map((p, i) => <circle key={i} cx={X(p.to)} cy={ly} r="1.6" fill="rgba(12,17,36,.4)" />)}
+                <circle cx={X(start)} cy={ly} r="3.6" fill="rgba(12,17,36,.3)" stroke="#fff" strokeWidth="1.8" />
                 <g className={'lfmove' + (kickIn ? ' lfwait' : '')} style={{ transform: `translate(${X(ballAt)}px, ${ly}px)`, display: retEnd != null && retFrom != null && !noRet ? 'none' : undefined, '--wait': `${kickIn}s` }}>
                   <g className="lfball">
-                    <path d={`M${arrow * 10} -6.5 L${arrow * 18} 0 L${arrow * 10} 6.5 Z`} fill="#fff" stroke="#0C1124" strokeWidth="1.3" strokeLinejoin="round" />
+                    {chev(arrow)}
                     {m.kind === 'fg' || m.kind === 'punt' ? null : (
                       <g key={turned ? 'spin' + lastKey : 'ball'} className={turned ? 'kspin' : undefined} style={{ transformOrigin: '0 0' }}>
                         <ellipse cx="0" cy="0" rx="9.5" ry="6" fill="#9A5A2B" stroke="#0C1124" strokeWidth="1.5" />
