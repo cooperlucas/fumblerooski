@@ -1901,36 +1901,47 @@ function BreakClock({ lg, game, lastWall }) {
 // spot of the kick, with a dotted kick sailing through the uprights.
 const DRIVE_COLOR = { td: '#FFBE2E', fg: '#9BE33A', turnover: '#FF3D7F', defTd: '#FF3D7F', other: '#22D3D6' };
 function DriveField({ d, game }) {
+  const gid = React.useId().replace(/:/g, '');
   if (d.x0 == null || d.x1 == null) return null;
   const W = 300, H = 30, ez = 22, mid = H / 2, fx = (v) => ez + (v / 100) * (W - ez * 2);
   const a = fx(d.x0), b = fx(d.x1), dir = d.side === 'away' ? 1 : -1;
   const color = DRIVE_COLOR[d.kind] || DRIVE_COLOR.other;
-  const tip = Math.abs(b - a) < 3 ? a + dir * 3 : b; // show at least a stub for a drive that went nowhere
   const goal = dir === 1 ? W - ez : ez; // the goal line this offense is driving at
+  const own = dir === 1 ? ez : W - ez; // its own goal line
+  // The line stops short of the tip so the head sits on the end of it; at least a stub for a drive that went nowhere.
+  const tip = Math.abs(b - a) < 8 ? a + dir * 8 : b;
+  // A soft, rounded head: a short wide chevron, no outline.
+  const head = (x, dx, c, s = 1) => <path d={`M${x - dx * 7 * s} ${mid - 6 * s} L${x} ${mid} L${x - dx * 7 * s} ${mid + 6 * s}`} fill="none" stroke={c} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />;
+  // The end zone it ended in lights up: a thin rounded ring inside it, with a soft wash of the drive's color.
+  const zoneGlow = (x, c) => <><rect x={x + 2} y="4" width={ez - 4} height={H - 8} rx="3" fill={c} fillOpacity=".18" stroke={c} strokeWidth="2" /></>;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="field" aria-hidden="true">
+      <defs>
+        <linearGradient id={`dg${gid}`} gradientUnits="userSpaceOnUse" x1={a} x2={tip} y1="0" y2="0">
+          <stop offset="0" stopColor={color} stopOpacity=".25" /><stop offset="1" stopColor={color} />
+        </linearGradient>
+      </defs>
       <rect x="0" y="2" width={W} height={H - 4} rx="3" fill="#123524" />
       <rect x="0" y="2" width={ez} height={H - 4} fill={game.away.color} /><rect x={W - ez} y="2" width={ez} height={H - 4} fill={game.home.color} />
       {Array.from({ length: 9 }, (_, i) => <path key={i} d={`M${fx((i + 1) * 10)} 2 V${H - 2}`} stroke={i === 4 ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.22)'} />)}
-      {d.kind === 'td' ? <rect x={dir === 1 ? W - ez : 0} y="2" width={ez} height={H - 4} fill="none" stroke={color} strokeWidth="3" /> : null}
+      {d.kind === 'td' ? zoneGlow(dir === 1 ? W - ez : 0, color) : null}
       {d.kind === 'defTd' ? ( // the other side ran it back the other way into this team's own end zone
         <>
-          <rect x={dir === 1 ? 0 : W - ez} y="2" width={ez} height={H - 4} fill="none" stroke="#FFBE2E" strokeWidth="3" />
-          <path d={`M${tip} ${mid} H${(dir === 1 ? ez : W - ez) + dir * 10}`} stroke="#FFBE2E" strokeWidth="3" strokeDasharray="4 4" strokeLinecap="round" />
-          <path d={`M${(dir === 1 ? ez : W - ez) - dir * 0} ${mid} L${(dir === 1 ? ez : W - ez) + dir * 10} ${mid - 7} V${mid + 7} Z`} fill="#FFBE2E" stroke="#0C1124" strokeWidth="1" />
+          {zoneGlow(dir === 1 ? 0 : W - ez, '#FFBE2E')}
+          <path d={`M${tip} ${mid} H${own + dir * 4}`} stroke="#FFBE2E" strokeWidth="3" strokeDasharray="0.1 6" strokeLinecap="round" />
+          {head(own + dir * 2, -dir, '#FFBE2E', 0.9)}
         </>
       ) : null}
-      <path d={`M${a} ${mid + 2} H${tip}`} stroke="#6E3AB5" strokeWidth="7" transform="translate(2 2)" />
-      <path d={`M${a} ${mid} H${tip}`} stroke={color} strokeWidth="7" />
+      <path d={`M${a} ${mid} H${tip - dir * 2}`} stroke="#123524" strokeWidth="6" strokeLinecap="round" />
+      <path d={`M${a} ${mid} H${tip - dir * 2}`} stroke={`url(#dg${gid})`} strokeWidth="5" strokeLinecap="round" />
+      <circle cx={a} cy={mid} r="2.6" fill="#123524" stroke={color} strokeOpacity=".7" strokeWidth="1.6" />
       {d.kind === 'fg' ? (
         <>
-          <rect x={tip - 3.5} y={mid - 7} width="7" height="14" fill={color} stroke="#0C1124" strokeWidth="1" />
-          <path d={`M${tip + dir * 6} ${mid} H${goal + dir * 8}`} stroke={color} strokeWidth="2.5" strokeDasharray="2 5" strokeLinecap="round" />
-          <path d={`M${goal + dir * 11} ${mid - 9} V${mid + 9} M${goal + dir * 11} ${mid} H${goal + dir * 4}`} stroke="#F5F5F7" strokeWidth="2.5" strokeLinecap="round" fill="none" transform={`rotate(${dir === 1 ? 0 : 0})`} />
+          <circle cx={tip} cy={mid} r="3.6" fill={color} />
+          <path d={`M${tip + dir * 7} ${mid} H${goal + dir * 6}`} stroke={color} strokeWidth="2.4" strokeDasharray="0.1 5" strokeLinecap="round" />
+          <path d={`M${goal + dir * 11} ${mid - 8} V${mid + 8} M${goal + dir * 11} ${mid} H${goal + dir * 4}`} stroke="#F5F5F7" strokeWidth="2.2" strokeLinecap="round" fill="none" />
         </>
-      ) : (
-        <path d={`M${tip + dir * (d.kind === 'td' ? 10 : 7)} ${mid} L${tip} ${mid - (d.kind === 'td' ? 9 : 7)} V${mid + (d.kind === 'td' ? 9 : 7)} Z`} fill={color} stroke="#0C1124" strokeWidth="1" />
-      )}
+      ) : head(tip + dir * 3, dir, color)}
     </svg>
   );
 }
