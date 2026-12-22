@@ -226,6 +226,14 @@ export function BracketPage({ id, embedded, picker }) {
   }, [bv, wide]);
   const scroller = useRef(null);
   const heads = useRef(null);
+  // The whole bracket at once, shrunk to the screen's width; a tap zooms back in on that spot.
+  const [fit, setFit] = useState(null); // null, or the scale it's drawn at
+  const jumpTo = useRef(null);
+  useEffect(() => {
+    const el = scroller.current, j = jumpTo.current; if (fit && el) { el.scrollLeft = 0; return; } if (!el || !j) return; jumpTo.current = null;
+    el.scrollLeft = Math.max(0, j.x - el.clientWidth / 2); onScroll();
+    window.scrollTo(0, Math.max(0, window.scrollY + el.getBoundingClientRect().top + j.y - window.innerHeight / 2));
+  }, [fit]); // eslint-disable-line react-hooks/exhaustive-deps
   const Y0 = 8; // space above the first box (its time label sits in the layout's own top margin)
   const [at, setAt] = useState(0);
   const [atTab, setAtTab] = useState(0);
@@ -282,6 +290,13 @@ export function BracketPage({ id, embedded, picker }) {
       </div>
       <div className="bkbar">
         <span className="bkcount">{b.champion ? <><Trophy size={13} /> {b.champion.name}</> : `${b.teams.length} teams · ${alive.length} left`}</span>
+        {L.width > (scroller.current?.clientWidth || 400) + 40 ? (
+          <button type="button" className={'bkzoom' + (fit ? ' on' : '')} aria-pressed={!!fit} aria-label={fit ? 'Zoom back in' : 'See the whole bracket'}
+            onClick={() => { if (fit) { setFit(null); return; } const w = scroller.current?.clientWidth || window.innerWidth; setFit(Math.min(1, (w - 12) / L.width)); }}>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              {fit ? <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /> : <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" />}
+            </svg>
+          </button>) : null}
         <label className="bkfollow">
           <span style={{ position: 'absolute', left: -9999 }}>Follow a team</span>
           <select value={shown || ''} onChange={(e) => setFollow(e.target.value || 'none')}>
@@ -293,7 +308,8 @@ export function BracketPage({ id, embedded, picker }) {
         </label>
       </div>
       {/* Round headers stay on screen while you scroll down; they slide sideways with the bracket. */}
-      <div className="bkheads">
+      {fit ? <div className="bkfithint">Tap anywhere to zoom in there</div> : null}
+      <div className="bkheads" hidden={!!fit}>
         <div className="bkheadsin" ref={heads} style={{ width: L.width }}>
           {L.heads.map(({ x, i, mirror }) => {
             const c = L.cols[i];
@@ -308,8 +324,9 @@ export function BracketPage({ id, embedded, picker }) {
           })}
         </div>
       </div>
-      <div className="bktree" ref={scroller} onScroll={onScroll} style={{ '--rh': d.rh + 'px', '--colw': d.colW + 'px' }}>
-        <div className="bkinner" style={{ width: L.width, height: L.height + Y0 }}>
+      <div className={'bktree' + (fit ? ' fit' : '')} ref={scroller} onScroll={fit ? undefined : onScroll} style={{ '--rh': d.rh + 'px', '--colw': d.colW + 'px', ...(fit ? { height: (L.height + Y0) * fit + 12 } : {}) }}
+        onClickCapture={fit ? (e) => { e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); jumpTo.current = { x: (e.clientX - r.left - 6) / fit, y: (e.clientY - r.top - 6) / fit }; setFit(null); } : undefined}>
+        <div className="bkinner" style={{ width: L.width, height: L.height + Y0, ...(fit ? { transform: `scale(${fit})`, transformOrigin: '0 0', margin: 6 } : {}) }}>
           <svg className="bklines" width={L.width} height={L.height} style={{ top: Y0 }} aria-hidden="true">
             {L.lines.map((ln, k) => {
               const on = ln.from && ln.to && path.has(ln.from) && path.has(ln.to);
