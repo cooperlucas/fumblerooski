@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 // Tournament brackets, drawn like a TV bracket: rounds as columns, thin connector lines, scroll sideways through the rounds.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getBracket, ensureColors, liveColor } from './data/espn.js';
@@ -233,7 +234,7 @@ export function BracketPage({ id, embedded, picker }) {
   // Pinch to zoom (out to the whole bracket, in to normal size), and a GTA-style minimap of where you are.
   const [z, setZ] = useState(1);
   const zr = useRef(1); // the live zoom (ahead of z while fingers are down)
-  const inner = useRef(null), headsZ = useRef(null);
+  const inner = useRef(null), sizer = useRef(null), headsZ = useRef(null);
   const [view, setView] = useState(null); // the part of the tree on screen, in tree coordinates
   const raf = useRef(0);
   const measure = () => {
@@ -251,8 +252,10 @@ export function BracketPage({ id, embedded, picker }) {
   const zoomTo = (nz, fx, fy, cx, cy) => {
     const el = scroller.current; if (!el) return;
     zr.current = nz;
-    if (inner.current) inner.current.style.zoom = nz;
-    if (headsZ.current) { headsZ.current.style.zoom = nz; headsZ.current.parentElement.style.width = L.width * nz + 'px'; }
+    // A transform, not CSS zoom: Safari's zoom leaves the type at full size in shrunken boxes.
+    if (inner.current) inner.current.style.transform = `scale(${nz})`;
+    if (sizer.current) { sizer.current.style.width = L.width * nz + 'px'; sizer.current.style.height = (L.height + Y0) * nz + 'px'; }
+    if (headsZ.current) { headsZ.current.style.transform = `scale(${nz})`; headsZ.current.parentElement.style.width = L.width * nz + 'px'; }
     const r = el.getBoundingClientRect();
     el.scrollLeft = fx * nz - (cx - r.left);
     window.scrollTo(0, window.scrollY + r.top + fy * nz - cy);
@@ -357,7 +360,7 @@ export function BracketPage({ id, embedded, picker }) {
       {/* Round headers stay on screen while you scroll down; they slide sideways with the bracket. */}
       <div className="bkheads">
         <div className="bkheadsin" ref={heads} style={{ width: L.width * z }}>
-         <div ref={headsZ} style={{ zoom: z, position: 'relative', height: '100%' }}>
+         <div ref={headsZ} style={{ transform: `scale(${z})`, transformOrigin: '0 0', position: 'relative', width: L.width, height: '100%' }}>
           {L.heads.map(({ x, i, mirror }) => {
             const c = L.cols[i];
             const st = roundState(c.r);
@@ -373,7 +376,8 @@ export function BracketPage({ id, embedded, picker }) {
         </div>
       </div>
       <div className="bktree" ref={scroller} onScroll={onScroll} style={{ '--rh': d.rh + 'px', '--colw': d.colW + 'px' }}>
-        <div className="bkinner" ref={inner} style={{ width: L.width, height: L.height + Y0, zoom: z }}>
+        <div className="bkinner" ref={sizer} style={{ width: L.width * z, height: (L.height + Y0) * z }}>
+         <div ref={inner} style={{ position: 'absolute', left: 0, top: 0, width: L.width, height: L.height + Y0, transform: `scale(${z})`, transformOrigin: '0 0' }}>
           <svg className="bklines" width={L.width} height={L.height} style={{ top: Y0 }} aria-hidden="true">
             {L.lines.map((ln, k) => {
               const on = ln.from && ln.to && path.has(ln.from) && path.has(ln.to);
@@ -398,11 +402,12 @@ export function BracketPage({ id, embedded, picker }) {
           {L.cols.map((c, i) => c.items.map((it, k) => (
             <Match key={i + ':' + k} g={it.g} adv={it.adv} multi={roundDays(c.r).length > 1} mir={!!L.right?.has(it)} x={it.x ?? c.x} y={Y0 + it.c - d.rh - 1} w={d.colW} label={d.label} on={!!(it.g && path.has(it.g.id))} follow={shown} champ={i === lastCol ? b.champion : null} />
           )))}
+         </div>
         </div>
       </div>
       {view && (L.width * z > view.sw + 4 || (L.height + Y0) * z > view.h * z + 4 || z < 0.999) ? (
-        <div className="bkmapdock"><MiniMap L={L} Y0={Y0} rh={d.rh} colW={d.colW} view={view} path={path} onGo={goTo} zoomed={z < 0.999} small={L.width * z <= view.sw + 4 && (L.height + Y0) <= view.h + 4}
-          onZoom={() => { const el = scroller.current, v = view; const nz = zr.current < 0.999 ? 1 : minZ(); const cx = v.sw / 2, r = el.getBoundingClientRect(); zoomTo(nz, v.x + v.w / 2, v.y + v.h / 2, r.left + cx, (v.top + v.bot) / 2); setZ(nz); }} /></div>
+        createPortal(<div className="bkmapdock"><MiniMap L={L} Y0={Y0} rh={d.rh} colW={d.colW} view={view} path={path} onGo={goTo} zoomed={z < 0.999} small={L.width * z <= view.sw + 4 && (L.height + Y0) <= view.h + 4}
+          onZoom={() => { const el = scroller.current, v = view; const nz = zr.current < 0.999 ? 1 : minZ(); const cx = v.sw / 2, r = el.getBoundingClientRect(); zoomTo(nz, v.x + v.w / 2, v.y + v.h / 2, r.left + cx, (v.top + v.bot) / 2); setZ(nz); }} /></div>, document.body)
       ) : null}
       {embedded ? null : <Stamp at={q.updatedAt} live={live} />}
     </div>
