@@ -226,22 +226,75 @@ export function BracketPage({ id, embedded, picker }) {
   }, [bv, wide]);
   const scroller = useRef(null);
   const heads = useRef(null);
-  // The whole bracket at once, shrunk to the screen's width; a tap zooms back in on that spot.
-  const [fit, setFit] = useState(null); // null, or the scale it's drawn at
-  const jumpTo = useRef(null);
-  useEffect(() => {
-    const el = scroller.current, j = jumpTo.current; if (fit && el) { el.scrollLeft = 0; return; } if (!el || !j) return; jumpTo.current = null;
-    el.scrollLeft = Math.max(0, j.x - el.clientWidth / 2); onScroll();
-    window.scrollTo(0, Math.max(0, window.scrollY + el.getBoundingClientRect().top + j.y - window.innerHeight / 2));
-  }, [fit]); // eslint-disable-line react-hooks/exhaustive-deps
   const Y0 = 8; // space above the first box (its time label sits in the layout's own top margin)
   const [at, setAt] = useState(0);
   const [atTab, setAtTab] = useState(0);
   const rail = useRef(null);
+  // Pinch to zoom (out to the whole bracket, in to normal size), and a GTA-style minimap of where you are.
+  const [z, setZ] = useState(1);
+  const zr = useRef(1); // the live zoom (ahead of z while fingers are down)
+  const inner = useRef(null), headsZ = useRef(null);
+  const [view, setView] = useState(null); // the part of the tree on screen, in tree coordinates
+  const raf = useRef(0);
+  const measure = () => {
+    cancelAnimationFrame(raf.current);
+    raf.current = requestAnimationFrame(() => {
+      const el = scroller.current; if (!el) return;
+      const zz = zr.current, r = el.getBoundingClientRect(), cs = getComputedStyle(document.documentElement);
+      const visTop = Math.max(r.top, (parseFloat(cs.getPropertyValue('--headh')) || 0) + 34), visBot = Math.min(r.bottom, window.innerHeight - (parseFloat(cs.getPropertyValue('--dockh')) || 0));
+      setView({ x: el.scrollLeft / zz, w: el.clientWidth / zz, y: (visTop - r.top) / zz, h: Math.max(0, visBot - visTop) / zz, sw: el.clientWidth, top: visTop, bot: visBot });
+    });
+  };
+  useEffect(() => { window.addEventListener('scroll', measure, { passive: true }); window.addEventListener('resize', measure); return () => { window.removeEventListener('scroll', measure); window.removeEventListener('resize', measure); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Zoom to nz keeping the tree point (fx, fy) under the screen point (cx, cy). Straight on the DOM while the fingers move;
+  // React catches up when they lift.
+  const zoomTo = (nz, fx, fy, cx, cy) => {
+    const el = scroller.current; if (!el) return;
+    zr.current = nz;
+    if (inner.current) inner.current.style.zoom = nz;
+    if (headsZ.current) { headsZ.current.style.zoom = nz; headsZ.current.parentElement.style.width = L.width * nz + 'px'; }
+    const r = el.getBoundingClientRect();
+    el.scrollLeft = fx * nz - (cx - r.left);
+    window.scrollTo(0, window.scrollY + r.top + fy * nz - cy);
+    if (heads.current) heads.current.style.transform = `translateX(${-el.scrollLeft}px)`;
+    measure();
+  };
+  const minZ = () => Math.min(1, ((scroller.current?.clientWidth || 360) - 8) / (L?.width || 1));
+  useEffect(() => {
+    const el = scroller.current; if (!el || !L) return undefined;
+    let p = null;
+    const two = (t) => ({ d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), cx: (t[0].clientX + t[1].clientX) / 2, cy: (t[0].clientY + t[1].clientY) / 2 });
+    const start = (e) => {
+      if (e.touches.length !== 2) return; e.preventDefault();
+      const g = two(e.touches), r = el.getBoundingClientRect();
+      p = { d: g.d, z: zr.current, fx: (el.scrollLeft + g.cx - r.left) / zr.current, fy: (g.cy - r.top) / zr.current };
+    };
+    const move = (e) => {
+      if (!p || e.touches.length !== 2) return; e.preventDefault();
+      const g = two(e.touches);
+      zoomTo(Math.max(minZ(), Math.min(1, p.z * g.d / p.d)), p.fx, p.fy, g.cx, g.cy);
+    };
+    const end = (e) => { if (p && e.touches.length < 2) { p = null; setZ(zr.current); } };
+    const gest = (e) => e.preventDefault(); // Safari's own page zoom
+    el.addEventListener('touchstart', start, { passive: false }); el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end); el.addEventListener('touchcancel', end); el.addEventListener('gesturestart', gest);
+    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); el.removeEventListener('gesturestart', gest); };
+  }, [!!L, L?.width]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { measure(); }, [L, z]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Jump the screen so tree point (x, y) is in the middle of what's visible.
+  const goTo = (x, y) => {
+    const el = scroller.current; if (!el) return;
+    const zz = zr.current, r = el.getBoundingClientRect();
+    el.scrollLeft = x * zz - el.clientWidth / 2;
+    const cs = getComputedStyle(document.documentElement);
+    const visTop = (parseFloat(cs.getPropertyValue('--headh')) || 0) + 34, visBot = window.innerHeight - (parseFloat(cs.getPropertyValue('--dockh')) || 0);
+    window.scrollTo(0, Math.max(0, window.scrollY + r.top + y * zz - (visTop + visBot) / 2));
+    onScroll();
+  };
   useEffect(() => { rail.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [atTab]);
   // Open on the round before the one being played, so the results lead into what's next.
   const startCol = b ? Math.max(0, b.current - (b.rounds[b.current]?.games.some((g) => g.state !== 'pre') ? 0 : 1)) : 0;
-  useEffect(() => { const el = scroller.current; if (el && L) { const c = Math.max(0, startCol - off); el.scrollLeft = L.cols[c].x - d.pad; if (heads.current) heads.current.style.transform = `translateX(${-el.scrollLeft}px)`; setAt(c + off); setAtTab(c + (off ? 1 : 0)); } }, [!!L, wide, yr, !!b]);
+  useEffect(() => { const el = scroller.current; if (el && L) { const c = Math.max(0, startCol - off); el.scrollLeft = (L.cols[c].x - d.pad) * zr.current; if (heads.current) heads.current.style.transform = `translateX(${-el.scrollLeft}px)`; setAt(c + off); setAtTab(c + (off ? 1 : 0)); } }, [!!L, wide, yr, !!b]);
   // Just opened the play-in round: show it.
   useEffect(() => { const el = scroller.current; if (ffOn && el) { el.scrollLeft = 0; if (heads.current) heads.current.style.transform = 'translateX(0px)'; setAt(0); } }, [ffOn]);
   useEffect(() => { if (b) ensureColors(b.teams.map((x) => x.team), 48); }, [b]);
@@ -262,11 +315,12 @@ export function BracketPage({ id, embedded, picker }) {
   if (!b.rounds.some((r) => r.games.length)) return <>{top}<Empty>{yr || !live0 ? `No ${t0.name} games from ${yearLabel(t0, yr || def)} in the feed.` : `The ${t0.name} bracket is not out yet. It fills in here once the matchups are set.`}</Empty></>;
   // A folded bracket gets every round on both sides of the rail: R1 ... SF, Final, SF ... R1.
   const tabs = L.mirrored ? [...(off ? [{ i: 0 }] : []), ...L.heads.map((h) => ({ i: h.i + off, x: h.x }))] : b.rounds.map((_, i) => ({ i }));
-  const jumpX = (x, k) => { scroller.current?.scrollTo({ left: x - d.pad, behavior: 'smooth' }); setAtTab(k); };
-  const jump = (i) => { if (i < off) { setFfOn(true); return; } scroller.current?.scrollTo({ left: L.cols[i - off].x - d.pad, behavior: 'smooth' }); setAt(i); };
+  const jumpX = (x, k) => { scroller.current?.scrollTo({ left: (x - d.pad) * zr.current, behavior: 'smooth' }); setAtTab(k); };
+  const jump = (i) => { if (i < off) { setFfOn(true); return; } scroller.current?.scrollTo({ left: (L.cols[i - off].x - d.pad) * zr.current, behavior: 'smooth' }); setAt(i); };
   const onScroll = () => {
     if (heads.current) heads.current.style.transform = `translateX(${-scroller.current.scrollLeft}px)`;
-    const el = scroller.current, x = el.scrollLeft + d.pad; let best = L.heads[0]; L.heads.forEach((h) => { if (Math.abs(h.x - x) < Math.abs(best.x - x)) best = h; });
+    measure();
+    const el = scroller.current, x = el.scrollLeft / zr.current + d.pad; let best = L.heads[0]; L.heads.forEach((h) => { if (Math.abs(h.x - x) < Math.abs(best.x - x)) best = h; });
     if (el.scrollLeft >= el.scrollWidth - el.clientWidth - 2) best = L.heads[L.heads.length - 1]; // all the way over: the last column is the one being looked at
     if (best.i + off !== at) setAt(best.i + off); const k = L.heads.indexOf(best) + (off ? 1 : 0); if (L.mirrored && k !== atTab) setAtTab(k); };
   const live = b.rounds.some((r) => r.games.some((g) => g.state === 'live'));
@@ -274,7 +328,7 @@ export function BracketPage({ id, embedded, picker }) {
   const last = b.rounds.length - 1, lastCol = L.cols.length - 1;
   const roundState = (r) => (r.games.some((g) => g.state === 'live') ? 'live' : r.games.length && r.games.every((g) => g.state === 'final') ? 'final' : r.games.length ? 'pre' : 'tbd');
   return (
-    <div className="bk">
+    <div className="bk" data-z={z}>
       {top}
       <div className={'bkrail' + (L.mirrored ? ' mir' : '')} role="tablist" aria-label="Rounds" ref={rail}>
         {tabs.map((tb, k) => {
@@ -290,13 +344,6 @@ export function BracketPage({ id, embedded, picker }) {
       </div>
       <div className="bkbar">
         <span className="bkcount">{b.champion ? <><Trophy size={13} /> {b.champion.name}</> : `${b.teams.length} teams · ${alive.length} left`}</span>
-        {L.width > (scroller.current?.clientWidth || 400) + 40 ? (
-          <button type="button" className={'bkzoom' + (fit ? ' on' : '')} aria-pressed={!!fit} aria-label={fit ? 'Zoom back in' : 'See the whole bracket'}
-            onClick={() => { if (fit) { setFit(null); return; } const w = scroller.current?.clientWidth || window.innerWidth; setFit(Math.min(1, (w - 12) / L.width)); }}>
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              {fit ? <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /> : <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" />}
-            </svg>
-          </button>) : null}
         <label className="bkfollow">
           <span style={{ position: 'absolute', left: -9999 }}>Follow a team</span>
           <select value={shown || ''} onChange={(e) => setFollow(e.target.value || 'none')}>
@@ -308,9 +355,9 @@ export function BracketPage({ id, embedded, picker }) {
         </label>
       </div>
       {/* Round headers stay on screen while you scroll down; they slide sideways with the bracket. */}
-      {fit ? <div className="bkfithint">Tap anywhere to zoom in there</div> : null}
-      <div className="bkheads" hidden={!!fit}>
-        <div className="bkheadsin" ref={heads} style={{ width: L.width }}>
+      <div className="bkheads">
+        <div className="bkheadsin" ref={heads} style={{ width: L.width * z }}>
+         <div ref={headsZ} style={{ zoom: z, position: 'relative', height: '100%' }}>
           {L.heads.map(({ x, i, mirror }) => {
             const c = L.cols[i];
             const st = roundState(c.r);
@@ -322,11 +369,11 @@ export function BracketPage({ id, embedded, picker }) {
               </div>
             );
           })}
+         </div>
         </div>
       </div>
-      <div className={'bktree' + (fit ? ' fit' : '')} ref={scroller} onScroll={fit ? undefined : onScroll} style={{ '--rh': d.rh + 'px', '--colw': d.colW + 'px', ...(fit ? { height: (L.height + Y0) * fit + 12 } : {}) }}
-        onClickCapture={fit ? (e) => { e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); jumpTo.current = { x: (e.clientX - r.left - 6) / fit, y: (e.clientY - r.top - 6) / fit }; setFit(null); } : undefined}>
-        <div className="bkinner" style={{ width: L.width, height: L.height + Y0, ...(fit ? { transform: `scale(${fit})`, transformOrigin: '0 0', margin: 6 } : {}) }}>
+      <div className="bktree" ref={scroller} onScroll={onScroll} style={{ '--rh': d.rh + 'px', '--colw': d.colW + 'px' }}>
+        <div className="bkinner" ref={inner} style={{ width: L.width, height: L.height + Y0, zoom: z }}>
           <svg className="bklines" width={L.width} height={L.height} style={{ top: Y0 }} aria-hidden="true">
             {L.lines.map((ln, k) => {
               const on = ln.from && ln.to && path.has(ln.from) && path.has(ln.to);
@@ -353,7 +400,36 @@ export function BracketPage({ id, embedded, picker }) {
           )))}
         </div>
       </div>
+      {view && (L.width * z > view.sw + 4 || (L.height + Y0) * z > view.h * z + 4 || z < 0.999) ? (
+        <div className="bkmapdock"><MiniMap L={L} Y0={Y0} rh={d.rh} colW={d.colW} view={view} path={path} onGo={goTo} zoomed={z < 0.999} small={L.width * z <= view.sw + 4 && (L.height + Y0) <= view.h + 4}
+          onZoom={() => { const el = scroller.current, v = view; const nz = zr.current < 0.999 ? 1 : minZ(); const cx = v.sw / 2, r = el.getBoundingClientRect(); zoomTo(nz, v.x + v.w / 2, v.y + v.h / 2, r.left + cx, (v.top + v.bot) / 2); setZ(nz); }} /></div>
+      ) : null}
       {embedded ? null : <Stamp at={q.updatedAt} live={live} />}
+    </div>
+  );
+}
+
+// Where you are in the bracket, like a game's minimap: every box in its spot, live ones pink, your team's path gold, and a
+// frame around what's on screen. Tap or drag it to go there; the button zooms all the way out or back in.
+function MiniMap({ L, Y0, rh, colW, view, path, onGo, onZoom, zoomed, small }) {
+  const W = 124, H = Math.min(110, Math.max(44, (L.height + Y0) * (W / L.width)));
+  const mx = W / L.width, my = H / (L.height + Y0);
+  const go = (e) => { const r = e.currentTarget.getBoundingClientRect(); onGo((e.clientX - r.left) / mx, (e.clientY - r.top) / my); };
+  return (
+    <div className={'bkmap' + (small ? ' small' : '')}>
+      {small ? null : <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ touchAction: 'none', display: 'block' }}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); go(e); }} onPointerMove={(e) => { if (e.buttons || e.pointerType === 'touch') go(e); }}>
+        {L.lines.map((ln, k) => { const mxx = (ln.x1 + (ln.x2 - ln.x1) / 2) * mx; return <path key={k} d={`M${ln.x1 * mx} ${(Y0 + ln.y1) * my} H${mxx} V${(Y0 + ln.y2) * my} H${ln.x2 * mx}`} stroke="var(--line3)" strokeWidth=".7" fill="none" />; })}
+        {L.cols.map((c, i) => c.items.map((it, k) => {
+          const g = it.g, hot = g?.state === 'live', on = g && path.has(g.id);
+          return <rect key={i + ':' + k} x={(it.x ?? c.x) * mx} y={(Y0 + it.c - rh) * my} width={Math.max(2, colW * mx)} height={Math.max(2, rh * 2 * my)} rx="1"
+            fill={hot ? 'var(--pink)' : on ? 'var(--yellow)' : g ? 'var(--soft)' : 'var(--line3)'} opacity={hot || on ? 1 : g?.state === 'final' ? 0.45 : 0.7} />;
+        }))}
+        <rect x={Math.max(0, view.x * mx)} y={Math.max(0, view.y * my)} width={Math.min(W, view.w * mx)} height={Math.max(4, Math.min(H, view.h * my))} rx="2" fill="rgba(255,190,46,.12)" stroke="var(--yellow)" strokeWidth="1.4" />
+      </svg>}
+      <button type="button" className="bkmapz" onClick={onZoom} aria-label={zoomed ? 'Zoom back in' : 'Zoom out to the whole bracket'}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="7" cy="7" r="4.6" /><path d="M10.5 10.5 L14 14 M5 7 H9" />{zoomed ? <path d="M7 5 V9" /> : null}</svg>
+      </button>
     </div>
   );
 }
