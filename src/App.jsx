@@ -1690,7 +1690,7 @@ function PlayerPage({ lg, id, season: startYr = '' }) {
                   <button key={k} aria-pressed={here} onClick={() => { if (!here) swap(`player/${d.other.lg}/${d.other.id}`); }}>{label}<small style={{ marginLeft: 6, opacity: 0.7 }}>{LEAGUE[here ? lg : d.other.lg].short}</small></button>); })}
               </div>
             ) : null}
-            <div className="gtabs" role="tablist" aria-label="Player sections">
+            <div className="gtabs" ref={pinTabs} role="tablist" aria-label="Player sections">
               {tabs.map(([k, label]) => <button key={k} role="tab" className="chipb" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => setTab(k)}>{label}</button>)}
               {(tab === 'season' || tab === 'log') && years.length > 1 ? (
                 <span className="tabyr"><Picker label="Season" value={picked || latest} onChange={(v) => setLogYr(v === latest ? '' : v)}>{years.map((y) => <option key={y.value} value={y.value}>{y.label}</option>)}</Picker></span>
@@ -1726,12 +1726,7 @@ function PlayerPage({ lg, id, season: startYr = '' }) {
 
             {tab === 'log' && picked && lgq.loading && !lgq.data ? <Loading rows={4} /> : tab === 'log' ? (
               log.seasons.length ? log.seasons.map((sn, si) => (
-                <div className="card pbox" key={sn.title + si} style={{ marginTop: 12 }}>
-                  <table>
-                    <thead>
-                      {log.spans.length ? <tr className="span"><th className="who" />{log.spans.map((x, i) => <th key={i} colSpan={x.count}>{x.title}</th>)}</tr> : null}
-                      <tr><th scope="col" className="who">{sn.title || 'Games'}</th>{log.labels.map((l, i) => <th scope="col" key={i}>{l}</th>)}</tr>
-                    </thead>
+                <PinnedTable key={sn.title + si} className="logtbl" title={sn.title || 'Games'} labels={log.labels} spans={log.spans}>
                     <tbody>
                       {sn.rows.map((r) => (
                         <tr key={r.id} className="tap" onClick={() => go(`game/${lg}/${r.id}`)}>
@@ -1741,25 +1736,18 @@ function PlayerPage({ lg, id, season: startYr = '' }) {
                       ))}
                       {sn.totals ? <tr className="tot"><th scope="row" className="who">Total</th>{log.labels.map((l, j) => <td key={j}>{pct1(l, sn.totals[j] ?? '')}</td>)}</tr> : null}
                     </tbody>
-                  </table>
-                </div>
+                </PinnedTable>
               )) : <Empty>{d.missing.gamelog ? 'The game log did not load. Try again in a bit.' : 'No games logged yet.'}</Empty>
             ) : null}
 
             {tab === 'career' ? (
               career.length ? career.map((c) => (
-                <div className="card pbox" key={c.key + c.title} style={{ marginTop: 12 }}>
-                  <table>
-                    <thead>
-                      {c.spans?.length ? <tr className="span"><th className="who" />{c.spans.map((x, i) => <th key={i} colSpan={x.count}>{x.title}</th>)}</tr> : null}
-                      <tr><th scope="col" className="who">{c.title}</th>{c.labels.map((l, i) => <th scope="col" key={i}>{l}</th>)}</tr>
-                    </thead>
+                <PinnedTable key={c.key + c.title} className="logtbl" title={c.title} labels={c.labels} spans={c.spans}>
                     <tbody>
                       {c.rows.map((r, i) => <tr key={r.season + r.team + i}><th scope="row" className="who">{r.season}{r.team && (r.team !== p.team?.abbr || new Set(c.rows.map((x) => x.team).filter((t) => t && t !== 'TOT')).size > 1) ? <small className="was"> {r.team}</small> : null}</th>{c.labels.map((l, j) => <td key={j}>{pct1(l, r.stats[j] ?? '')}</td>)}</tr>)}
                       {c.totals ? <tr className="tot"><th scope="row" className="who">Career</th>{c.labels.map((l, j) => <td key={j}>{pct1(l, c.totals[j] ?? '')}</td>)}</tr> : null}
                     </tbody>
-                  </table>
-                </div>
+                </PinnedTable>
               )) : <Empty>{d.missing.career ? 'Career stats did not load. Try again in a bit.' : 'No career stats on record.'}</Empty>
             ) : null}
             <Stamp at={q.updatedAt} />
@@ -2968,13 +2956,24 @@ function PlayByPlay({ pbp, game, L }) {
 const Pct = ({ label, v, skip }) => { const p = !skip && PCT_COLS.has(label) ? pctOf(v) : ''; return p ? <small className="pct"> {p}</small> : null; };
 // A stat table whose header row stays pinned under the page header while you scroll down, and slides sideways with the
 // table. The real header sits hidden underneath so the columns keep their widths; the pinned copy matches them.
-function PinnedTable({ title, labels, thClass, children, className = '' }) {
+// A game or player page's pinned tab row: its height goes in --gtabh so pinned table headers sit just under it.
+let tabsRO = null;
+function pinTabs(el) {
+  const root = document.documentElement;
+  tabsRO?.disconnect(); tabsRO = null;
+  if (!el) { root.style.setProperty('--gtabh', '0px'); return; }
+  const set = () => root.style.setProperty('--gtabh', el.offsetHeight + 'px');
+  set();
+  if (typeof ResizeObserver !== 'undefined') { tabsRO = new ResizeObserver(set); tabsRO.observe(el); }
+}
+
+function PinnedTable({ title, labels, thClass, spans, children, className = '' }) {
   const boxRef = useRef(null), tableRef = useRef(null), headRef = useRef(null);
   const [fw, setFw] = useState({ cols: [], total: 0, h: 0 });
   useLayoutEffect(() => {
     const tb = tableRef.current; if (!tb?.tHead) return;
     const measure = () => {
-      const cells = [...tb.tHead.rows[0].cells];
+      const cells = [...tb.tHead.rows[tb.tHead.rows.length - 1].cells];
       const nx = { cols: cells.map((c) => c.getBoundingClientRect().width), total: tb.getBoundingClientRect().width, h: tb.tHead.getBoundingClientRect().height };
       setFw((o) => (o.total === nx.total && o.h === nx.h && o.cols.join() === nx.cols.join() ? o : nx));
       if (headRef.current && boxRef.current) headRef.current.scrollLeft = boxRef.current.scrollLeft;
@@ -2984,28 +2983,22 @@ function PinnedTable({ title, labels, thClass, children, className = '' }) {
     ro?.observe(tb);
     return () => ro?.disconnect();
   });
-  // On a game page the tab row is pinned too: sit just under it.
-  const [below, setBelow] = useState(0);
-  useEffect(() => {
-    const tabs = document.querySelector('.gtabs');
-    if (!tabs) return undefined;
-    const set = () => setBelow(tabs.getBoundingClientRect().height);
-    set();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(set) : null;
-    ro?.observe(tabs);
-    return () => ro?.disconnect();
-  }, []);
+  const spanRow = spans?.length ? <tr className="span"><th className="who" />{spans.map((x, i) => <th key={i} colSpan={x.count}>{x.title}</th>)}</tr> : null;
   return (
     <div className={'card tsframe ' + className}>
-      <div className="fhead box" aria-hidden="true" ref={headRef} style={{ top: `calc(var(--headh, 0px) + ${below}px)` }}>
-        <table style={{ width: fw.total || undefined }}><thead><tr>
-          <th className="who" style={{ width: fw.cols[0], minWidth: fw.cols[0] }}>{title}</th>
-          {labels.map((l, i) => <th key={i} className={thClass?.(l, i)} style={{ width: fw.cols[i + 1], minWidth: fw.cols[i + 1] }}>{l}</th>)}
-        </tr></thead></table>
+      {/* A copy of the header pinned under the page header (and a game or player page's tab row), sliding sideways with the table. */}
+      <div className="fhead box" aria-hidden="true" ref={headRef}>
+        <table style={{ width: fw.total || undefined }}>
+          <colgroup>{[0, ...labels.map((_, i) => i + 1)].map((i) => <col key={i} style={{ width: fw.cols[i] }} />)}</colgroup>
+          <thead>{spanRow}<tr>
+            <th className="who" style={{ width: fw.cols[0], minWidth: fw.cols[0] }}>{title}</th>
+            {labels.map((l, i) => <th key={i} className={thClass?.(l, i)} style={{ width: fw.cols[i + 1], minWidth: fw.cols[i + 1] }}>{l}</th>)}
+          </tr></thead>
+        </table>
       </div>
       <div className="pbox" ref={boxRef} style={{ marginTop: fw.h ? -fw.h : 0 }} onScroll={(e) => { if (headRef.current) headRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
         <table ref={tableRef}>
-          <thead className="ghost"><tr><th scope="col" className="who">{title}</th>{labels.map((l, i) => <th scope="col" key={i} className={thClass?.(l, i)}>{l}</th>)}</tr></thead>
+          <thead className="ghost">{spanRow}<tr><th scope="col" className="who">{title}</th>{labels.map((l, i) => <th scope="col" key={i} className={thClass?.(l, i)}>{l}</th>)}</tr></thead>
           {children}
         </table>
       </div>
@@ -3554,7 +3547,7 @@ function GamePage({ lg, id, feed, replayBar }) {
 
             {tabs.length > 1 ? (
               <>
-                <div className="gtabs" role="tablist" aria-label="Game sections">
+                <div className="gtabs" ref={pinTabs} role="tablist" aria-label="Game sections">
                   {tabs.map(([k, label]) => <button key={k} role="tab" className="chipb" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => setTab(k)}>{label}</button>)}
                   {!replayBar && g.state === 'final' && REPLAY_SPORTS.has(L.sport) ? <button className="chipb replaybtn" onClick={() => go(`replay/${lg}/${id}`)}><RIcon k="play" size={13} /> Replay</button> : null}
                 </div>

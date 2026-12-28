@@ -93,7 +93,7 @@ html.typing .dock { visibility: hidden; }
 .sechead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .h2 { font-stretch: 125%; font-weight: 900; font-style: italic; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; padding-bottom: 11px; background-image: linear-gradient(var(--teal), var(--teal)), linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--purple), var(--purple)); background-size: 36px 2px, 36px 2px, 36px 2px; background-position: 0 calc(100% - 6px), 0 calc(100% - 3px), 0 100%; background-repeat: no-repeat; }
 .link { height: 36px; padding: 0 2px; background: transparent; border: none; font-weight: 800; font-size: 13px; color: var(--yellow); }
-.card { margin-top: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.card { margin-top: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; overflow: clip; } /* clip, not hidden: lets section headers inside stick to the top */
 .pad { padding: 16px; }
 .note { margin-top: 12px; padding: 16px; border: 1px dashed var(--line3); border-radius: 18px; color: var(--soft); font-size: 14px; font-weight: 700; text-align: center; }
 .note button { margin-top: 10px; }
@@ -152,7 +152,7 @@ a.lrow { color: inherit; text-decoration: none; }
 .srow .nm, .lrow .nm { flex: 1; min-width: 0; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srow .v { width: 56px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
 .srow .v2 { width: 52px; text-align: right; font-weight: 700; color: var(--soft); font-variant-numeric: tabular-nums; }
-.shead { display: flex; align-items: center; gap: 10px; padding: 9px 14px; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--dim); border-bottom: 1px solid var(--rule); }
+.shead { position: sticky; top: calc(var(--headh, 0px) + var(--gtabh, 0px)); z-index: 3; background: var(--panel); display: flex; align-items: center; gap: 10px; padding: 9px 14px; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--dim); border-bottom: 1px solid var(--rule); }
 .shead .nm { flex: 1; min-width: 0; color: var(--teal); font-stretch: 125%; font-style: italic; font-weight: 900; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
 .lrow .sub { display: block; font-size: 12px; font-weight: 600; color: var(--mute); margin-top: 2px; }
 .lrow .chev { color: var(--dim); font-weight: 900; }
@@ -964,7 +964,9 @@ button.pick.date { cursor: pointer; }
 
 /* League team table: a pinned copy of the header row (the real one sits hidden underneath it). */
 .tsframe { overflow: clip; }
-.fhead { position: sticky; top: var(--headh, 0px); z-index: 4; overflow: hidden; background: var(--panel); }
+.fhead { position: sticky; top: calc(var(--headh, 0px) + var(--gtabh, 0px)); z-index: 4; overflow: hidden; background: var(--panel); }
+.fhead tr.span th { color: var(--yellow); text-align: center; border-bottom: none; padding-bottom: 2px; }
+.fhead tr.span th + th { box-shadow: -1px 0 0 var(--rule); }
 .fhead table { border-collapse: collapse; font-variant-numeric: tabular-nums; table-layout: fixed; }
 .fhead th { padding: 9px 9px; text-align: right; white-space: nowrap; font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--dim); border-bottom: 1px solid var(--rule); box-sizing: border-box; cursor: pointer; }
 .fhead th.on { color: var(--yellow); }
@@ -1096,6 +1098,7 @@ button.pick.date { cursor: pointer; }
 .fhead.box th { cursor: default; }
 .fhead.box th.hot { color: var(--yellow); }
 .tsframe + .tsframe { margin-top: 12px; }
+.logtbl { margin-top: 12px; }
 /* UFC standings: a line under the fighter's name, and the rankings list */
 .stand { display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 11px; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; color: var(--yellow); }
 .stand.light { color: #FFBE2E; text-shadow: 1px 1px 0 #0C1124; }
