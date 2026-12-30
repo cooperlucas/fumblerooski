@@ -1,4 +1,4 @@
-import { copyChart } from './chartImage.js';
+import { chartPng } from './chartImage.js';
 import { FEEDBACK_EMAIL, APP_VERSION } from './config.js';
 import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disableAlerts, syncAlerts, testAlert } from './alerts.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -1810,7 +1810,7 @@ function LeadChart({ chart, game, L }) {
   })();
   return (
     <section className="sec">
-      <div className="sechead ccrow"><H2>Lead Tracker</H2><CopyChart game={game} what="Lead tracker" /></div>
+      <H2>Lead Tracker</H2>
       <div className="card pad chart">
         {chart.coarse ? null : (
           <div className="leadstats">
@@ -2477,7 +2477,7 @@ function ShotChart({ shots, game, lg, pbp = [] }) {
   const pickedMark = sel ? marks.find((x) => x.s.id === sel) : null;
   return (
     <section className="sec">
-      <div className="sechead ccrow"><H2>Shot Chart</H2><CopyChart game={game} what={() => ['Shot chart', m === 'zones' ? 'Zones' : null, per ? (per <= (L.periods || 4) ? perName(L, per) : 'OT') : null, teamOn.size === 1 ? (teamOn.has(game.away.id) ? game.away.abbr : game.home.abbr) : null].filter(Boolean).join(' · ')} /></div>
+      <H2>Shot Chart</H2>
       {modes.length > 1 ? (
         <div className="chips" role="group" aria-label="Plays to show" style={{ marginTop: 8 }}>
           {modes.map(([k, l]) => <button key={k} className="chipb" aria-pressed={m === k} onClick={() => reset(setMode)(k)}>{l}</button>)}
@@ -2490,6 +2490,7 @@ function ShotChart({ shots, game, lg, pbp = [] }) {
         </div>
       ) : null}
       <div className="card pad shotbox">
+        <ChartHold game={game} what={() => ['Shot chart', m === 'zones' ? 'Zones' : null, per ? (per <= (L.periods || 4) ? perName(L, per) : 'OT') : null, teamOn.size === 1 ? (teamOn.has(game.away.id) ? game.away.abbr : game.home.abbr) : null].filter(Boolean).join(' · ')} />
         <Hardwood lg={lg} game={game} label={`Shot chart: ${game.away.name} on the left, ${game.home.name} on the right.`}>
           {m === 'zones' ? { under: <ZoneLayer lg={lg} game={game} shots={shown} teamOn={teamOn} cc={cc} sel={zsel} onPick={setZsel} />, over: <ZoneLayer labels lg={lg} game={game} shots={shown} teamOn={teamOn} cc={cc} /> } : { over: [
             ...marks.map(({ s, q, c }, i) => <g key={'m' + (s.id || i)} opacity={sel && s.id !== sel ? 0.22 : 1} style={{ transition: 'opacity .2s' }}>{s.made ? made(q.x, q.y, c, 4.6) : missed(q.x, q.y, c, 3.2, 1.6)}</g>),
@@ -2785,7 +2786,7 @@ export function IceChart({ ice, events = [], game, pbp = [], L }) {
   const reset = (fn) => (v) => { setSel(null); fn(v); };
   return (
     <section className="sec">
-      <div className="sechead ccrow"><H2>Ice Chart</H2><CopyChart game={game} what="Ice chart" /></div>
+      <H2>Ice Chart</H2>
       {modes.length > 1 ? (
         <div className="chips" role="group" aria-label="Plays to show" style={{ marginTop: 8 }}>
           {modes.map(([k, l]) => <button key={k} className="chipb" aria-pressed={m === k} onClick={() => reset(setMode)(k)}>{l}</button>)}
@@ -2798,6 +2799,7 @@ export function IceChart({ ice, events = [], game, pbp = [], L }) {
         </div>
       ) : null}
       <div className="card pad shotbox">
+        <ChartHold game={game} what="Ice chart" />
         <div className="icekey">
           {[game.away, game.home].map((t, i) => (
             <span key={t.id} style={{ textAlign: i ? 'right' : 'left' }}>
@@ -2955,7 +2957,7 @@ function PitchChart({ shots, game }) {
   const order = { miss: 0, block: 1, post: 2, save: 3, goal: 4 };
   return (
     <section className="sec">
-      <div className="sechead ccrow"><H2>Shot Map</H2><CopyChart game={game} what="Shot map" /></div>
+      <H2>Shot Map</H2>
       {periods.length > 1 ? (
         <div className="chips" role="group" aria-label="Half" style={{ marginTop: 8 }}>
           <button className="chipb" aria-pressed={per === 0} onClick={() => setPer(0)}>Full match</button>
@@ -2963,6 +2965,7 @@ function PitchChart({ shots, game }) {
         </div>
       ) : null}
       <div className="card pad shotbox">
+        <ChartHold game={game} what="Shot map" />
         <div className="icekey">
           {[['away', game.away], ['home', game.home]].map(([side, t]) => (
             <span key={side} style={{ textAlign: side === 'home' ? 'right' : 'left' }}><b style={{ color: col(side) }}>{t.abbr} {side === 'home' ? '←' : '→'}</b><small>{n(side, 'goal')} goals · {n(side, 'on')} on target · {n(side)} shots</small></span>
@@ -4127,24 +4130,48 @@ function Search() {
 /* ---------- Copy a chart as a picture ---------- */
 // Sits in a chart's section header: copies the section's chart (its biggest drawing) as a PNG with the score on top.
 const scoreLine = (g) => (g.state === 'pre' ? `${g.away.abbr} at ${g.home.abbr}` : `${g.away.abbr} ${g.away.score} · ${g.home.abbr} ${g.home.score}${g.state === 'final' ? ' · Final' : ''}`);
-function CopyChart({ game, what }) {
+// Press and hold a chart for the phone's own image menu (Copy, Save to Photos, Share). The chart is drawn as an SVG,
+// which that menu skips, so an invisible picture of it (score on top, app name below) lies over it, redrawn whenever the
+// chart changes. Taps go through to the chart underneath.
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+function ChartHold({ game, what }) {
   const ref = useRef(null);
-  const [msg, setMsg] = useState('');
-  const run = async () => {
-    const sec = ref.current?.closest('section'); if (!sec) return;
-    const size = (el) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
-    const svg = [...sec.querySelectorAll('svg')].filter((el) => !ref.current.contains(el)).sort((a, b) => size(b) - size(a))[0];
-    if (!svg) return;
-    const r = await copyChart(svg, { title: scoreLine(game), sub: typeof what === 'function' ? what() : what });
-    setMsg(r === 'copied' ? 'Image copied' : r === 'failed' ? "Couldn't copy" : '');
-    setTimeout(() => setMsg(''), 1800);
+  const [src, setSrc] = useState(null);
+  const [box, setBox] = useState(null);
+  const cap = useRef(null);
+  cap.current = { title: scoreLine(game), sub: typeof what === 'function' ? what() : what };
+  useEffect(() => {
+    const img = ref.current, host = img?.parentElement; if (!host) return undefined;
+    const area = (el) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
+    const svg = [...host.querySelectorAll('svg')].sort((a, b) => area(b) - area(a))[0];
+    if (!svg) return undefined;
+    let t = 0, url = null, alive = true;
+    const place = () => {
+      const hr = host.getBoundingClientRect(), r = svg.getBoundingClientRect();
+      setBox((o) => { const n = { left: r.left - hr.left - host.clientLeft, top: r.top - hr.top - host.clientTop, width: r.width, height: r.height }; return o && Object.keys(n).every((k) => Math.abs(o[k] - n[k]) < 0.5) ? o : n; });
+    };
+    const make = () => {
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        try {
+          const blob = await chartPng(svg, cap.current);
+          if (!alive || !blob) return;
+          const u = URL.createObjectURL(blob); if (url) URL.revokeObjectURL(url); url = u; setSrc(u);
+        } catch { /* keep the last picture */ }
+      }, 500);
+    };
+    place(); make();
+    const mo = new MutationObserver(make); mo.observe(svg, { subtree: true, attributes: true, childList: true, characterData: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { place(); make(); }) : null; ro?.observe(svg);
+    return () => { alive = false; clearTimeout(t); mo.disconnect(); ro?.disconnect(); if (url) URL.revokeObjectURL(url); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A tap lands on the picture: hand it to whatever part of the chart is underneath.
+  const pass = (e) => {
+    const img = e.currentTarget; img.style.visibility = 'hidden';
+    const el = document.elementFromPoint(e.clientX, e.clientY); img.style.visibility = '';
+    if (el && el !== img) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, view: window }));
   };
-  return (
-    <button ref={ref} type="button" className="ccopy" onClick={run} aria-label="Copy this chart as a picture">
-      {msg ? <span className="bcopied">{msg}</span> : null}
-      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
-    </button>
-  );
+  return <img ref={ref} className="holdimg" src={src || BLANK} alt="" draggable={false} style={box || { display: 'none' }} onClick={pass} />;
 }
 
 /* ---------- Share a game ---------- */

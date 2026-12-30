@@ -1,5 +1,4 @@
-// Turn a chart on screen (its SVG) into a PNG with a small caption, then copy it (or hand it to the share sheet where
-// the clipboard won't take images). The SVG's look mostly comes from CSS (classes, theme variables), which a standalone
+// Turn a chart on screen (its SVG) into a PNG with a small caption, for the press-and-hold image menu. The SVG's look mostly comes from CSS (classes, theme variables), which a standalone
 // image doesn't have, so each element's computed paint and type are written onto the copy first.
 const PROPS = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity',
   'font-family', 'font-size', 'font-weight', 'font-style', 'font-stretch', 'letter-spacing', 'text-anchor', 'dominant-baseline', 'paint-order', 'visibility', 'display'];
@@ -38,21 +37,4 @@ export async function chartPng(svg, { title = '', sub = '' } = {}) {
   x.fillStyle = '#FFBE2E'; x.font = `italic 900 ${11 * S}px ${font}`; x.textAlign = 'right';
   x.fillText('fumblerooski.app', c.width - pad, pad + head + h + 8 * S);
   return new Promise((ok) => c.toBlob(ok, 'image/png'));
-}
-
-// Copy it. Must start inside the tap: Safari wants the ClipboardItem made right away, with the picture still coming.
-// Returns 'copied', 'shared' or 'failed'.
-export async function copyChart(svg, caption) {
-  const blob = chartPng(svg, caption);
-  try {
-    if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-      return 'copied';
-    }
-  } catch { /* fall through to the share sheet */ }
-  try {
-    const file = new File([await blob], `${(caption?.title || 'chart').replace(/[^\w]+/g, '-').toLowerCase()}.png`, { type: 'image/png' });
-    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return 'shared'; }
-  } catch (err) { if (err?.name === 'AbortError') return 'shared'; }
-  return 'failed';
 }
