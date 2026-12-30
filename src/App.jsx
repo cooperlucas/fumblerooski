@@ -2346,6 +2346,90 @@ function Hardwood({ lg, game, label, children, defs }) {
   );
 }
 const made = (x, y, c, r = 5) => <><circle cx={x} cy={y} r={r} fill="none" stroke={c} strokeWidth="1.6" /><circle cx={x} cy={y} r={r * 0.5} fill={c} /></>;
+// Shot zones, in the feed's half-court feet (basket at x 25, y 0; y runs out toward half court). Twelve of them, the way a
+// broadcast splits the floor: at the rim, the rest of the paint, five mid-range slices, both corner threes and three
+// above-the-break threes. The same lines decide which zone a shot is in and where the zone is drawn.
+const ZONE_TOP = 22, ZONE_BASE = 70; // rays from the basket splitting top / wing / baseline (degrees off straight out)
+function zoneDims(lg) {
+  const pro = lg === 'nba' || lg === 'wnba', r3 = pro ? 23.75 : 22.15, corner = pro ? 22 : 21.65;
+  return { r3, corner, yc: Math.sqrt(r3 * r3 - corner * corner), lane: pro ? 8 : 6, ft: 19 - 5.25, B: 5.25 };
+}
+function shotZone(s, z) {
+  const dx = s.x - 25, d = Math.hypot(dx, s.y), ang = (Math.atan2(dx, s.y) * 180) / Math.PI, side = dx < 0 ? 'L' : 'R';
+  if (s.three) {
+    if (Math.abs(dx) > z.corner - 1 && s.y < z.yc + 1) return 'c3' + side;
+    return Math.abs(ang) <= ZONE_TOP ? 't3' : 'w3' + side;
+  }
+  if (d <= 4) return 'ra';
+  if (Math.abs(dx) <= z.lane && s.y <= z.ft) return 'pt';
+  return Math.abs(ang) <= ZONE_TOP ? 'tm' : Math.abs(ang) <= ZONE_BASE ? 'wm' + side : 'bm' + side;
+}
+// Where each zone's label sits, in the same feet.
+const zoneLabels = (z) => ({
+  ra: [25, 0.2], pt: [25, 9.6], tm: [25, z.ft + 3.6], wmL: [14, 10.5], wmR: [36, 10.5], bmL: [8.4, 1.4], bmR: [41.6, 1.4],
+  c3L: [(25 - z.corner) / 2, 2], c3R: [50 - (25 - z.corner) / 2, 2], t3: [25, z.r3 + 8], w3L: [4.2, z.yc + 15], w3R: [45.8, z.yc + 15],
+});
+function ZoneLayer({ lg, game, shots, teamOn, cc, sel, onPick, labels }) {
+  const { K, W, H } = courtGeom(lg), z = zoneDims(lg), LBL = zoneLabels(z);
+  const sector = (a1, a2) => { const pts = [[25, 0]], n = Math.ceil((a2 - a1) / 3); for (let i = 0; i <= n; i++) { const r = ((a1 + ((a2 - a1) * i) / n) * Math.PI) / 180; pts.push([25 + 80 * Math.sin(r), 80 * Math.cos(r)]); } return pts; };
+  const shapes = {
+    t3: sector(-ZONE_TOP, ZONE_TOP), w3R: sector(ZONE_TOP, 180), w3L: sector(-180, -ZONE_TOP),
+    c3L: [[-2, -z.B], [25 - z.corner, -z.B], [25 - z.corner, z.yc], [-2, z.yc]], c3R: [[52, -z.B], [25 + z.corner, -z.B], [25 + z.corner, z.yc], [52, z.yc]],
+    tm: sector(-ZONE_TOP, ZONE_TOP), wmR: sector(ZONE_TOP, ZONE_BASE), wmL: sector(-ZONE_BASE, -ZONE_TOP), bmR: sector(ZONE_BASE, 180), bmL: sector(-180, -ZONE_BASE),
+    pt: [[25 - z.lane, -z.B], [25 + z.lane, -z.B], [25 + z.lane, z.ft], [25 - z.lane, z.ft]],
+  };
+  const inside3 = [[25 - z.corner, -z.B], [25 - z.corner, z.yc]];
+  { const a0 = Math.atan2(-z.corner, z.yc); for (let k = 0; k <= 30; k++) { const a = a0 - (2 * a0 * k) / 30; inside3.push([25 + z.r3 * Math.sin(a), z.r3 * Math.cos(a)]); } inside3.push([25 + z.corner, -z.B]); }
+  return [['away', game.away, cc.away.main], ['home', game.home, cc.home.main]].map(([sd, t, color]) => {
+    // Feed feet to this team's end of the floor (away shoots at the left basket, home at the right).
+    const at = ([x, y]) => (sd === 'away' ? [(z.B + y) * K, x * K] : [W - (z.B + y) * K, H - x * K]);
+    const path = (pts) => 'M' + pts.map((q) => at(q).map((v) => v.toFixed(1)).join(' ')).join(' L') + ' Z';
+    const on = teamOn.has(t.id);
+    const tally = {};
+    if (on) shots.filter((s) => s.teamId === t.id).forEach((s) => { const c = (tally[shotZone(s, z)] ||= { m: 0, a: 0 }); c.a += 1; if (s.made) c.m += 1; });
+    // Hotter zones in the team's color: the share made sets how strong (70% and up is full).
+    const op = (k) => (tally[k]?.a ? 0.14 + 0.7 * Math.min(1, tally[k].m / tally[k].a / 0.7) : 0);
+    const hit = (k) => { const key = sd + ':' + k, picked = sel === key; return { stroke: '#fff', strokeOpacity: picked ? 1 : 0.8, strokeWidth: picked ? 2.6 : 1.1, strokeLinejoin: 'round', style: { cursor: tally[k]?.a ? 'pointer' : 'default' }, onClick: () => tally[k]?.a && onPick(picked ? null : key) }; };
+    const zone = (k, pts) => <path key={k} d={path(pts)} fill={color} fillOpacity={op(k)} {...hit(k)} />;
+    const half = sd === 'away' ? `M-4 -4 H${W / 2} V${H + 4} H-4 Z` : `M${W / 2} -4 H${W + 4} V${H + 4} H${W / 2} Z`;
+    const cid = `zc${sd}${game.id}`, cin = `zi${sd}${game.id}`;
+    const [rx, ry] = at([25, 0]);
+    if (labels) return (
+      <g key={sd} opacity={on ? 1 : 0.3}>
+        {Object.keys(LBL).map((k) => {
+          const c = tally[k], [lx, ly] = at(LBL[k]), light = !c?.a || op(k) < 0.5, ink = light ? WOODLINE : '#fff', thin = k.startsWith('c3');
+          const halo = { stroke: light ? 'rgba(235,213,172,.85)' : 'rgba(12,17,36,.35)', strokeWidth: 2.6, paintOrder: 'stroke', strokeLinejoin: 'round' };
+          return (
+            <g key={'l' + k} transform={`translate(${lx.toFixed(1)} ${ly.toFixed(1)})`} pointerEvents="none">
+              {thin ? <text textAnchor="middle" y="3" fill={ink} fontSize="8" fontWeight="900" {...halo}>{c?.a ? `${c.m}-${c.a}` : '–'}</text> : (
+                <>
+                  <text textAnchor="middle" y={c?.a ? -1 : 3.5} fill={ink} fontSize="10.5" fontWeight="900" {...halo}>{c?.a ? `${c.m}-${c.a}` : '–'}</text>
+                  {c?.a ? <text textAnchor="middle" y="8.5" fill={ink} fontSize="7.5" fontWeight="800" {...halo}>{Math.round((100 * c.m) / c.a)}%</text> : null}
+                </>
+              )}
+            </g>
+          );
+        })}
+      </g>
+    );
+    return (
+      <g key={sd} opacity={on ? 1 : 0.3}>
+        <defs>
+          <clipPath id={cid}><path d={half} /></clipPath>
+          <clipPath id={cin}><path d={path(inside3)} /></clipPath>
+        </defs>
+        <g clipPath={`url(#${cid})`}>
+          <rect x={sd === 'away' ? 0 : W / 2} y="0" width={W / 2} height={H} fill={WOOD} />
+          {['t3', 'w3L', 'w3R', 'c3L', 'c3R'].map((k) => zone(k, shapes[k]))}
+          <g clipPath={`url(#${cin})`}><path d={path(inside3)} fill={WOOD} />{['tm', 'wmL', 'wmR', 'bmL', 'bmR'].map((k) => zone(k, shapes[k]))}</g>
+          <path d={path(shapes.pt)} fill={WOOD} />{zone('pt', shapes.pt)}
+          <circle cx={rx} cy={ry} r={4 * K} fill={WOOD} />
+          <circle cx={rx} cy={ry} r={4 * K} fill={color} fillOpacity={op('ra')} {...hit('ra')} />
+        </g>
+      </g>
+    );
+  });
+}
 const missed = (x, y, c, r = 3.6, w = 1.8) => <path d={`M${x - r} ${y - r} L${x + r} ${y + r} M${x + r} ${y - r} L${x - r} ${y + r}`} stroke={c} strokeWidth={w} strokeLinecap="round" />;
 
 /* ---------- basketball shot chart: both teams on one floor ---------- */
@@ -2363,25 +2447,28 @@ function ShotChart({ shots, game, lg, pbp = [] }) {
   const [kindOn, flipKind0] = useToggles(['made', 'miss']);
   const [teamOn, flipTeam0] = useToggles([game.away.id, game.home.id]);
   const flipKind = (k) => { setSel(null); flipKind0(k); };
-  const flipTeam = (k) => { setSel(null); flipTeam0(k); };
+  const flipTeam = (k) => { setSel(null); setZsel?.(null); flipTeam0(k); };
   // Only shots are charted, so the list is the shots on the floor: no play-type chips.
   const others = [];
-  const modes = [['shots', 'Shots']];
+  const modes = [['shots', 'Shots'], ['zones', 'Zones']];
   const m = modes.some(([k]) => k === mode) ? mode : 'shots';
   const floorOn = m === 'shots' || m === 'all';
+  const [zsel, setZsel] = useState(null); // a tapped zone ('away:ra'): the list shows just its shots
   const shown = shots.filter((s) => !per || s.period === per);
-  const onFloor = floorOn ? shown.filter((s) => kindOn.has(s.made ? 'made' : 'miss') && teamOn.has(s.teamId)) : [];
+  const zd = zoneDims(lg);
+  const onFloor = floorOn ? shown.filter((s) => kindOn.has(s.made ? 'made' : 'miss') && teamOn.has(s.teamId))
+    : shown.filter((s) => teamOn.has(s.teamId) && (!zsel || (zsel.split(':')[0] === (s.teamId === game.away.id ? 'away' : 'home') && shotZone(s, zd) === zsel.split(':')[1])));
   const pctTxt = (mm, n) => (n ? ` · ${Math.round((100 * mm) / n)}%` : '');
   // The plays list follows the floor: the shots on it, every play for All, or the picked kind.
   const onIds = new Set(onFloor.map((s) => s.id).filter(Boolean));
   const kre = others.find(([k]) => k === m)?.[2];
-  let rows = pbp.filter((p) => (!per || p.period === per) && (m === 'shots' ? onIds.has(p.id) : (!p.teamId || teamOn.has(p.teamId)) && (!kre || kre.test(`${p.type} ${p.text}`))));
+  let rows = pbp.filter((p) => (!per || p.period === per) && (m === 'shots' || m === 'zones' ? onIds.has(p.id) : (!p.teamId || teamOn.has(p.teamId)) && (!kre || kre.test(`${p.type} ${p.text}`))));
   if (game.state === 'live') rows = [...rows].reverse();
   const picked = sel ? pbp.find((p) => p.id === sel) : null;
   if (picked) rows = [picked];
   const pick = (id) => setSel(sel === id ? null : id);
-  const reset = (fn) => (v) => { setSel(null); fn(v); };
-  const marks = sides.flatMap(([sd, t, c]) => {
+  const reset = (fn) => (v) => { setSel(null); setZsel(null); fn(v); };
+  const marks = m === 'zones' ? [] : sides.flatMap(([sd, t, c]) => {
     const mine = onFloor.filter((s) => s.teamId === t.id);
     return [...mine.filter((s) => !s.made), ...mine.filter((s) => s.made)].map((s) => ({ s, q: place(s, sd), c }));
   });
@@ -2403,7 +2490,7 @@ function ShotChart({ shots, game, lg, pbp = [] }) {
       ) : null}
       <div className="card pad shotbox">
         <Hardwood lg={lg} game={game} label={`Shot chart: ${game.away.name} on the left, ${game.home.name} on the right.`}>
-          {{ over: [
+          {m === 'zones' ? { under: <ZoneLayer lg={lg} game={game} shots={shown} teamOn={teamOn} cc={cc} sel={zsel} onPick={setZsel} />, over: <ZoneLayer labels lg={lg} game={game} shots={shown} teamOn={teamOn} cc={cc} /> } : { over: [
             ...marks.map(({ s, q, c }, i) => <g key={'m' + (s.id || i)} opacity={sel && s.id !== sel ? 0.22 : 1} style={{ transition: 'opacity .2s' }}>{s.made ? made(q.x, q.y, c, 4.6) : missed(q.x, q.y, c, 3.2, 1.6)}</g>),
             pickedMark ? <circle key="ring" cx={pickedMark.q.x} cy={pickedMark.q.y} r="10" fill="none" stroke="#0C1124" strokeWidth="2.2" pointerEvents="none" /> : null,
             ...marks.map(({ s, q }, i) => (s.id ? <circle key={'h' + (s.id || i)} cx={q.x} cy={q.y} r="8" fill="transparent" style={{ cursor: 'pointer' }} onClick={() => pick(s.id)}><title>{s.text}</title></circle> : null)),
@@ -2424,7 +2511,7 @@ function ShotChart({ shots, game, lg, pbp = [] }) {
         <>
           <div className="sechead icelist" style={{ marginTop: 14 }}>
             <span className="stamp" style={{ margin: 0, textAlign: 'left' }}>{picked ? '1 play' : `${rows.length} ${rows.length === 1 ? 'play' : 'plays'}`}</span>
-            {picked ? <button className="link" onClick={() => setSel(null)}>Show all</button> : null}
+            {picked ? <button className="link" onClick={() => setSel(null)}>Show all</button> : zsel ? <button className="link" onClick={() => setZsel(null)}>All zones</button> : null}
           </div>
           <div className="card feed">
             {rows.length ? rows.map((p, i) => <FeedRow key={p.id || i} p={p} game={game} L={L} />) : <p className="stamp" style={{ padding: '16px' }}>Nothing that matches.</p>}
