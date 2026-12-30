@@ -1659,13 +1659,16 @@ function PlayerPage({ lg, id, season: startYr = '' }) {
   const lgq = useQuery(picked ? `gamelog:${lg}:${id}:${picked}` : null, () => getGamelog(lg, id, picked), () => 600000);
   const log0 = picked ? (lgq.data || { labels: [], spans: [], seasons: [] }) : d?.gamelog;
   const pmOn = !picked && pm && Object.keys(pm.games).length && log0?.labels.length;
+  // Plus-minus goes right after points (which the feed already moved up beside the shooting); at the end if there's no PTS.
+  const pmAt = log0 && !log0.spans.length && log0.labels.includes('PTS') ? log0.labels.indexOf('PTS') + 1 : log0?.labels.length;
+  const ins = (arr, v) => [...arr.slice(0, pmAt), v, ...arr.slice(pmAt)];
   const log = !pmOn ? log0 : {
-    labels: [...log0.labels, '+/-'],
+    labels: ins(log0.labels, '+/-'),
     spans: log0.spans.length ? [...log0.spans, { title: '', count: 1 }] : [],
     seasons: log0.seasons.map((sn) => {
-      const rows = sn.rows.map((r) => ({ ...r, stats: [...r.stats, pm.games[r.id] != null ? signed(pm.games[r.id]) : ''] }));
+      const rows = sn.rows.map((r) => ({ ...r, stats: ins(r.stats, pm.games[r.id] != null ? signed(pm.games[r.id]) : '') }));
       const known = sn.rows.filter((r) => pm.games[r.id] != null);
-      return { ...sn, rows, totals: sn.totals ? [...sn.totals, known.length ? signed(Math.round((known.reduce((n, r) => n + pm.games[r.id], 0) / known.length) * 10) / 10) : ''] : null };
+      return { ...sn, rows, totals: sn.totals ? ins(sn.totals, known.length ? signed(Math.round((known.reduce((n, r) => n + pm.games[r.id], 0) / known.length) * 10) / 10) : '') : null };
     }),
   };
   const pmClass = (l, v) => (l === '+/-' ? (parseFloat(v) > 0 ? 'up' : parseFloat(v) < 0 ? 'down' : undefined) : undefined);

@@ -1693,7 +1693,15 @@ function normGamelog(d) {
   const f = (d?.filters || []).find((x) => x.name === 'season');
   const years = (f?.options || []).map((o) => ({ value: String(o.value), label: cleanText(o.displayValue || String(o.value)) }));
   const out = { labels, spans: spans.reduce((n, x) => n + x.count, 0) === labels.length ? spans : [], seasons, years, year: f?.value ? String(f.value) : '' };
-  return trimKicking(out, (d?.names || []).map(String));
+  return scoringFirst(trimKicking(out, (d?.names || []).map(String)));
+}
+// Basketball: points and plus-minus come right after the shooting, before rebounds, so the line reads FG, 3PT, FT, PTS.
+function scoringFirst(g) {
+  const L = g.labels, reb = L.indexOf('REB'), move = ['PTS', '+/-'].map((l) => L.indexOf(l)).filter((i) => i > reb);
+  if (reb < 0 || !move.length || g.spans.length) return g;
+  const order = [...L.keys()].filter((i) => i < reb && !move.includes(i)).concat(move, [...L.keys()].filter((i) => i >= reb && !move.includes(i)));
+  const pick = (arr) => order.map((i) => arr[i] ?? '');
+  return { ...g, labels: pick(L), seasons: g.seasons.map((st) => ({ ...st, rows: st.rows.map((r) => ({ ...r, stats: pick(r.stats) })), totals: st.totals ? pick(st.totals) : null })) };
 }
 // Kickers: the feed never fills the distance splits game by game (always 0-0, though the totals are real), and its first
 // FG column is just the makes again. Keep FG made-tried first, then FG%, long, XP and points.
