@@ -1105,3 +1105,10 @@ button.pick.date { cursor: pointer; }
 .ufcdiv .lrow .rk { flex: none; width: 28px; text-align: center; font-stretch: 112%; font-style: italic; font-weight: 900; font-size: 16px; color: var(--mute); }
 .ufcdiv .lrow.champ .belt { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: #FFBE2E; }
 .ufcdiv .lrow.champ .nm { font-weight: 900; }
+
+.ccopy { position: relative; flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line3); background: transparent; color: var(--yellow); padding: 0; }
+.ccopy .bcopied { position: absolute; right: 40px; top: 5px; white-space: nowrap; font-size: 11px; font-weight: 800; background: #0C1124; color: #fff; padding: 4px 8px; border-radius: 8px; }
+/* A tab that is just this chart hides the section heading; the copy button stays, floating at the right of the row below. */
+.gtab.solo > .sec > .sechead.ccrow { display: block; position: relative; height: 0; z-index: 2; }
+.gtab.solo > .sec > .sechead.ccrow > .h2 { display: none; }
+.gtab.solo > .sec > .sechead.ccrow > .ccopy { position: absolute; right: 0; top: 10px; }

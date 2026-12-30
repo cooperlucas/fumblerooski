@@ -1,3 +1,4 @@
+import { copyChart } from './chartImage.js';
 import { FEEDBACK_EMAIL, APP_VERSION } from './config.js';
 import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disableAlerts, syncAlerts, testAlert } from './alerts.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -1809,7 +1810,7 @@ function LeadChart({ chart, game, L }) {
   })();
   return (
     <section className="sec">
-      <H2>Lead Tracker</H2>
+      <div className="sechead ccrow"><H2>Lead Tracker</H2><CopyChart game={game} what="Lead tracker" /></div>
       <div className="card pad chart">
         {chart.coarse ? null : (
           <div className="leadstats">
@@ -2476,7 +2477,7 @@ function ShotChart({ shots, game, lg, pbp = [] }) {
   const pickedMark = sel ? marks.find((x) => x.s.id === sel) : null;
   return (
     <section className="sec">
-      <H2>Shot Chart</H2>
+      <div className="sechead ccrow"><H2>Shot Chart</H2><CopyChart game={game} what={() => ['Shot chart', m === 'zones' ? 'Zones' : null, per ? (per <= (L.periods || 4) ? perName(L, per) : 'OT') : null, teamOn.size === 1 ? (teamOn.has(game.away.id) ? game.away.abbr : game.home.abbr) : null].filter(Boolean).join(' · ')} /></div>
       {modes.length > 1 ? (
         <div className="chips" role="group" aria-label="Plays to show" style={{ marginTop: 8 }}>
           {modes.map(([k, l]) => <button key={k} className="chipb" aria-pressed={m === k} onClick={() => reset(setMode)(k)}>{l}</button>)}
@@ -2784,7 +2785,7 @@ export function IceChart({ ice, events = [], game, pbp = [], L }) {
   const reset = (fn) => (v) => { setSel(null); fn(v); };
   return (
     <section className="sec">
-      <H2>Ice Chart</H2>
+      <div className="sechead ccrow"><H2>Ice Chart</H2><CopyChart game={game} what="Ice chart" /></div>
       {modes.length > 1 ? (
         <div className="chips" role="group" aria-label="Plays to show" style={{ marginTop: 8 }}>
           {modes.map(([k, l]) => <button key={k} className="chipb" aria-pressed={m === k} onClick={() => reset(setMode)(k)}>{l}</button>)}
@@ -2954,7 +2955,7 @@ function PitchChart({ shots, game }) {
   const order = { miss: 0, block: 1, post: 2, save: 3, goal: 4 };
   return (
     <section className="sec">
-      <H2>Shot Map</H2>
+      <div className="sechead ccrow"><H2>Shot Map</H2><CopyChart game={game} what="Shot map" /></div>
       {periods.length > 1 ? (
         <div className="chips" role="group" aria-label="Half" style={{ marginTop: 8 }}>
           <button className="chipb" aria-pressed={per === 0} onClick={() => setPer(0)}>Full match</button>
@@ -4120,6 +4121,29 @@ function Search() {
         )}
       </Page>
     </>
+  );
+}
+
+/* ---------- Copy a chart as a picture ---------- */
+// Sits in a chart's section header: copies the section's chart (its biggest drawing) as a PNG with the score on top.
+const scoreLine = (g) => (g.state === 'pre' ? `${g.away.abbr} at ${g.home.abbr}` : `${g.away.abbr} ${g.away.score} · ${g.home.abbr} ${g.home.score}${g.state === 'final' ? ' · Final' : ''}`);
+function CopyChart({ game, what }) {
+  const ref = useRef(null);
+  const [msg, setMsg] = useState('');
+  const run = async () => {
+    const sec = ref.current?.closest('section'); if (!sec) return;
+    const size = (el) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
+    const svg = [...sec.querySelectorAll('svg')].filter((el) => !ref.current.contains(el)).sort((a, b) => size(b) - size(a))[0];
+    if (!svg) return;
+    const r = await copyChart(svg, { title: scoreLine(game), sub: typeof what === 'function' ? what() : what });
+    setMsg(r === 'copied' ? 'Image copied' : r === 'failed' ? "Couldn't copy" : '');
+    setTimeout(() => setMsg(''), 1800);
+  };
+  return (
+    <button ref={ref} type="button" className="ccopy" onClick={run} aria-label="Copy this chart as a picture">
+      {msg ? <span className="bcopied">{msg}</span> : null}
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
+    </button>
   );
 }
 
