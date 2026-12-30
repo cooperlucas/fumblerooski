@@ -3689,7 +3689,8 @@ function GamePage({ lg, id, feed, replayBar }) {
               <div className="gtab solo">
                 <section className="sec">
                   <H2>Team Stats</H2>
-                  <div className="card pad">
+                  <div className="card pad holdhost">
+                    <ChartHold card game={g} what="Team stats" />
                     {[...d.stats, ...(() => {
                       // Share of the game each side spent ahead, from the score timeline (timed sports only; ties count for nobody).
                       const pts = d.chart?.stepped ? d.chart.points : null;
@@ -3781,7 +3782,8 @@ function Preview({ p, game, lg }) {
       {p.compare.length ? (
         <section className="sec">
           <H2>Team Stats</H2>
-          <div className="card pad">
+          <div className="card pad holdhost">
+            <ChartHold card game={game} what="Team stats · Season averages" />
             <div className="vshead">{both.map((t, i) => <span key={t.id} style={{ flexDirection: i ? 'row-reverse' : 'row' }}><Blob team={t} size={26} /><b>{t.abbr}</b>{p.streak[t.id] ? <small>{p.streak[t.id]}</small> : null}</span>)}<em>Season averages</em></div>
             {p.compare.map((r) => {
               const tot = Math.abs(r.awayN) + Math.abs(r.homeN) || 1;
@@ -4137,7 +4139,7 @@ const scoreLine = (g) => (g.state === 'pre' ? `${g.away.abbr} at ${g.home.abbr}`
 // which that menu skips, so an invisible picture of it (score on top, app name below) lies over it, redrawn whenever the
 // chart changes. Taps go through to the chart underneath.
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-function ChartHold({ game, what }) {
+function ChartHold({ game, what, card }) {
   const ref = useRef(null);
   const [src, setSrc] = useState(null);
   const [box, setBox] = useState(null);
@@ -4146,25 +4148,27 @@ function ChartHold({ game, what }) {
   useEffect(() => {
     const img = ref.current, host = img?.parentElement; if (!host) return undefined;
     const area = (el) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
-    const svg = [...host.querySelectorAll('svg')].sort((a, b) => area(b) - area(a))[0];
+    // A drawn chart: its biggest SVG. A card of bars and numbers (card): the whole card, minus this picture.
+    const svg = card ? host : [...host.querySelectorAll('svg')].sort((a, b) => area(b) - area(a))[0];
     if (!svg) return undefined;
     let t = 0, url = null, alive = true;
     const place = () => {
       const hr = host.getBoundingClientRect(), r = svg.getBoundingClientRect();
-      setBox((o) => { const n = { left: r.left - hr.left - host.clientLeft, top: r.top - hr.top - host.clientTop, width: r.width, height: r.height }; return o && Object.keys(n).every((k) => Math.abs(o[k] - n[k]) < 0.5) ? o : n; });
+      setBox((o) => { const n = card ? { left: 0, top: 0, width: host.clientWidth, height: host.clientHeight } : { left: r.left - hr.left - host.clientLeft, top: r.top - hr.top - host.clientTop, width: r.width, height: r.height }; return o && Object.keys(n).every((k) => Math.abs(o[k] - n[k]) < 0.5) ? o : n; });
     };
     const make = () => {
       clearTimeout(t);
       t = setTimeout(async () => {
         try {
-          const blob = await chartPng(svg, cap.current);
+          const blob = await chartPng(svg, cap.current, img);
           if (!alive || !blob) return;
           const u = URL.createObjectURL(blob); if (url) URL.revokeObjectURL(url); url = u; setSrc(u);
         } catch { /* keep the last picture */ }
       }, 500);
     };
     place(); make();
-    const mo = new MutationObserver(make); mo.observe(svg, { subtree: true, attributes: true, childList: true, characterData: true });
+    // Redraw when the chart changes (not for this picture's own src and size).
+    const mo = new MutationObserver((list) => { if (list.some((m) => m.target !== img)) make(); }); mo.observe(svg, { subtree: true, attributes: true, childList: true, characterData: true });
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { place(); make(); }) : null; ro?.observe(svg);
     return () => { alive = false; clearTimeout(t); mo.disconnect(); ro?.disconnect(); if (url) URL.revokeObjectURL(url); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

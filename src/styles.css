@@ -1106,5 +1106,5 @@ button.pick.date { cursor: pointer; }
 .ufcdiv .lrow.champ .belt { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: #FFBE2E; }
 .ufcdiv .lrow.champ .nm { font-weight: 900; }
 
-.shotbox { position: relative; }
+.shotbox, .holdhost { position: relative; }
 .holdimg { position: absolute; z-index: 2; opacity: 0.01; -webkit-touch-callout: default; -webkit-user-select: none; user-select: none; }
