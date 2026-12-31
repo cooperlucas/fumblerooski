@@ -5,7 +5,7 @@ import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disa
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useUfcRankings, ufcStanding, getUfcRankings, firstDivs } from './data/ufcRanks.js';
 import { LEAGUES, LEAGUE } from './data/leagues.js';
-import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getFighter, getFightHistory, getNhlStars, getFightEvents, getFightCard, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getRedZoneTrips, getRedZoneLeague, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
+import { getStandings, getFootballSlate, getTeamGames, DIVISIONS, FULL_DIVISIONS, getTeam, getTeamConference, getGame, getFight, getFighter, getFightHistory, getNhlStars, getFightEvents, getFightCard, getScoreboard, getTeams, getRoster, getPlayer, searchPlayers, getRankings, getRecords, getTeamNames, getTeamStatsFor, getRedZoneTrips, getRedZoneLeague, getTimeLead, timeLeadFor, TIME_LEAD, getLeaders, getDeepLeader, canGoDeep, EXTRA_BOARDS, qualifiedRule, getTeamStats, getPlusMinus, getTeamPlusMinus, breakClock, touchbackSpot, getSchedulePollRanks, fieldMoment, scoringRun, getSummary, gameFromSummary, replaySteps, replayMoments, replayCut, getNbaCup, getGamelog, hasPlusMinus, hasLeaguePlusMinus, getLeaguePlusMinus, signed, ensureColors, onColors, listTeams, getTeamLite, getTeamPlace, getRedZone, RED_ZONE, normTeam, pctOf, PCT_COLS, pickClock, CALLED_BACK, liveColor } from './data/espn.js';
 import { useQuery, useDay, boardRefresh, gameRefresh, useFavs, favsNow, toggleFav, favKey, isFavGame, sortGames, dayOffset, loadAllTeams, loadLowerTeams, isDemo, setDemo, demoLocked, getTheme, setTheme, useLeaguePrefs, orderLeagues, shownLeagues, isLeagueOn, setLeagueOrder, toggleLeague, resetLeagues, useRecents, addRecent, removeRecent, clearRecents, recentsOn, setRecentsOn } from './data/store.js';
 import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
@@ -1546,6 +1546,8 @@ function TeamSeason({ lg, id, season, past = '', team }) {
   const rzq = useQuery(season && LEAGUE[lg].sport === 'football' ? `teamrz:${lg}:${id}:${season}` : null, () => getRedZoneTrips(lg, id, season), () => 1800000);
   // College: the worker's table of every FBS team, so the red zone numbers get ranks. Our own count is the fallback.
   const rzl = useQuery(season && lg === 'cfb' ? `rzleague:${season}` : null, () => getRedZoneLeague(season), () => 1800000);
+  // Share of game time spent ahead (and behind) this season, ranked in the league: the worker's table.
+  const tlq = useQuery(season && TIME_LEAD.has(lg) ? `timelead:${lg}` : null, () => getTimeLead(lg), () => 1800000);
   if (!season || (q.loading && !q.data)) return <div style={{ marginTop: 12 }}><Loading rows={5} /></div>;
   if (q.error && !q.data) return <div style={{ marginTop: 12 }}><Problem error={q.error} retry={q.reload} /></div>;
   const { ranks } = q.data;
@@ -1561,7 +1563,7 @@ function TeamSeason({ lg, id, season, past = '', team }) {
     return 1 + all.filter((v) => (low ? v < me : v > me)).length;
   };
   const rzPct = (n, d) => (d ? String(Math.round((n / d) * 1000) / 10) : "");
-  const groups = !rz ? q.data.groups : q.data.groups.map((g) => {
+  let groups = !rz ? q.data.groups : q.data.groups.map((g) => {
     const box = /^situational offense/i.test(g.title) ? rz.off : /^situational defense/i.test(g.title) ? rz.def : null;
     if (!box || !box.trips) return g;
     const items = [...g.items];
@@ -1574,6 +1576,11 @@ function TeamSeason({ lg, id, season, past = '', team }) {
     items.splice(end >= 0 ? end + 1 : Math.min(at, items.length), 0, ...add);
     return { ...g, items };
   });
+  const tl = tlq.data && String(tlq.data.season) === String(season) ? timeLeadFor(tlq.data, id) : null;
+  if (tl && groups.length) groups = [...groups, { title: 'Time Leading', items: [
+    { label: 'Lead %', value: (tl.lead * 100).toFixed(1), rank: tl.leadRank },
+    { label: 'Trail %', value: (tl.trail * 100).toFixed(1), rank: tl.trailRank },
+  ] }];
   const leaders = pmq.data ? [...q.data.leaders.slice(0, 4), pmq.data, ...q.data.leaders.slice(4)] : q.data.leaders;
   if (!groups.length && !leaders.length) return <Empty>No stats for this season yet.</Empty>;
   return (
@@ -3820,6 +3827,12 @@ function usePairFit(names) {
 /* ---------- Before the game: how the two teams stack up ---------- */
 function Preview({ p, game, lg }) {
   const names = useQuery(`names:${lg}`, () => getTeamNames(lg), () => 0).data || {};
+  const tlq = useQuery(TIME_LEAD.has(lg) ? `timelead:${lg}` : null, () => getTimeLead(lg), () => 1800000);
+  const tlA = timeLeadFor(tlq.data, game.away.id), tlH = timeLeadFor(tlq.data, game.home.id);
+  if (tlA && tlH && !p.compare.some((r) => r.key === 'timelead')) {
+    const A = Math.round(tlA.lead * 1000) / 10, H = Math.round(tlH.lead * 1000) / 10;
+    p = { ...p, compare: [...p.compare, { key: 'timelead', label: 'Time Leading', away: `${A}%`, home: `${H}%`, awayN: A, homeN: H, pct: true }] };
+  }
   const cc = chartColors(game.away, game.home);
   const both = [game.away, game.home];
   const [l5, setL5] = useSticky('l5', game.away.id);

@@ -7,6 +7,8 @@
 
 import { tourneyById, buildBracket, forSeason, proRounds, seasonOf, knockoutRounds, regionOf } from './bracket.js';
 import { tallyDrives } from './redzone.js';
+import { scoreSeries } from './lead.js';
+export { scoreSeries };
 import { LEAGUE, LEAGUES } from './leagues.js';
 import { scrub, cleanText } from './guard.js';
 import { COLLEGE_COLORS, PRO_COLORS } from './teamColors.js';
@@ -1498,6 +1500,23 @@ export async function getRedZoneLeague(season) {
   if (!r.ok) throw new FeedError('No red zone table yet.', r.status);
   return r.json();
 }
+// The season's time leading for a whole league (worker table): { season, teams: { id: { lead, trail, games } }, done, total, listing }.
+export const TIME_LEAD = new Set(['nba', 'nhl', 'nfl', 'cfb', 'ncaam', 'ncaaw', 'epl', 'mlb', 'wnba', 'mls']);
+export async function getTimeLead(lg) {
+  const r = await fetch(`/api/tl?lg=${lg}`, { headers: { accept: 'application/json' } });
+  if (!r.ok) throw new FeedError('No time-leading table yet.', r.status);
+  return r.json();
+}
+// Ready to show: every game listed and nearly all read. Then each team's numbers and ranks (among teams with a fair
+// share of games, so a small school with two games against this league doesn't top the list).
+export function timeLeadFor(t, id) {
+  if (!t || t.listing || !t.total || t.done / t.total < 0.95) return null;
+  const me = t.teams?.[String(id)]; if (!me) return null;
+  const most = Math.max(...Object.values(t.teams).map((x) => x.games));
+  const pool = Object.values(t.teams).filter((x) => x.games >= Math.max(3, most * 0.4));
+  const rank = (k, low) => (me.games >= Math.max(3, most * 0.4) ? 1 + pool.filter((x) => (low ? x[k] < me[k] : x[k] > me[k])).length : 0);
+  return { lead: me.lead, trail: me.trail, games: me.games, leadRank: rank('lead'), trailRank: rank('trail', true), of: pool.length };
+}
 export async function getTeamStatsFor(lg, id, season) {
   const L = LEAGUE[lg];
   const yr = season ? { season: String(season) } : {};
@@ -2779,64 +2798,7 @@ export function playerBox(box, awayId, homeId, sport, plusMinus, ff) {
 }
 
 /* ---------- score chart: both teams' scores across the game. Facts only, no predictions. ---------- */
-const OT_LEN = { football: 10, basketball: 5, hockey: 5 };
-// Minutes of game time elapsed at a play, or null if the clock cannot be read.
-// up: the clock counts up from 0:00 (ESPN's NHL plays do; its live NHL game clock still counts down).
-function elapsed(period, clock, L, up = false) {
-  const c = String(clock ?? '').trim();
-  if (L.sport === 'soccer') { const m = c.match(/(\d+)/); return m ? +m[1] : null; }
-  if (!L.periodLen) return null;
-  let left = null;
-  let m = c.match(/^(\d+):(\d{2})/); if (m) left = +m[1] + +m[2] / 60;
-  else if (/^\d+(\.\d+)?$/.test(c)) left = +c / 60; // last minute shows as seconds ("34.5")
-  if (left == null) return null;
-  const per = Math.max(1, period || 1), reg = L.periods, ot = OT_LEN[L.sport] || L.periodLen;
-  const len = per <= reg ? L.periodLen : ot;
-  const base = per <= reg ? (per - 1) * L.periodLen : reg * L.periodLen + (per - reg - 1) * ot;
-  return base + Math.min(len, Math.max(0, up ? left : len - left));
-}
-// plays: [{ period, clock, away, home }] in game order. Falls back to period scores when plays are missing.
-export function scoreSeries(game, plays, L) {
-  const played = Math.max(L.periods || 0, game.home.lines.length, game.away.lines.length, game.period || 0);
-  const ot = OT_LEN[L.sport] || L.periodLen || 0;
-  let pts = [{ m: 0, a: 0, h: 0 }], pa = 0, ph = 0, timed = !!L.periodLen;
-  for (const p of plays) {
-    if (!Number.isFinite(p.away) || !Number.isFinite(p.home) || (p.away === pa && p.home === ph) || p.away < pa || p.home < ph) continue;
-    const m = elapsed(p.period, p.clock, L, L.sport === 'hockey');
-    if (m == null) timed = false;
-    pts.push({ m, a: p.away, h: p.home }); pa = p.away; ph = p.home;
-  }
-  let bounds = [], total = null, coarse = false;
-  const fa = parseInt(game.away.score, 10), fh = parseInt(game.home.score, 10);
-  // A live game with points on the board but no scoring plays (small colleges send none) goes by the line score instead.
-  const scored = (fa || 0) + (fh || 0) > 0;
-  if (timed && (pts.length >= 2 || (game.state === "live" && !(scored && game.home.lines.length)))) {
-    total = L.sport === 'soccer' ? Math.max(90, ...pts.map((p) => p.m)) : L.periods * L.periodLen + Math.max(0, played - L.periods) * ot;
-    let last = 0;
-    pts.forEach((p) => { p.m = Math.max(last, Math.min(total, p.m)); last = p.m; p.t = p.m / total; });
-    const ends = L.sport === 'soccer' ? [45, total] : Array.from({ length: played }, (_, i) => (i < L.periods ? (i + 1) * L.periodLen : L.periods * L.periodLen + (i - L.periods + 1) * ot));
-    bounds = ends.map((e) => e / total);
-  } else if (game.home.lines.length >= (game.state === 'live' ? 1 : 2) && game.home.lines.length === game.away.lines.length) {
-    // Line score only: the score at the end of each finished period. A live game's current period is still going,
-    // so it ends at the current score at the current clock (below), on a full-length game axis.
-    const live = game.state === 'live';
-    const n = live ? Math.max(L.periods || 0, game.home.lines.length) : game.home.lines.length;
-    const done = live ? game.home.lines.length - 1 : game.home.lines.length;
-    let h = 0, a = 0;
-    pts = [{ t: 0, a: 0, h: 0 }];
-    game.home.lines.slice(0, done).forEach((v, i) => { h += +v || 0; a += +game.away.lines[i] || 0; pts.push({ t: (i + 1) / n, a, h, soft: true }); });
-    bounds = Array.from({ length: n }, (_, i) => (i + 1) / n);
-    if (live && L.periodLen && n === L.periods) total = L.periods * L.periodLen;
-    coarse = true;
-  } else return null;
-  // End the lines at the final whistle, or at the current moment of a live game.
-  const lastPt = pts[pts.length - 1];
-  let end = game.state === 'final' ? 1 : lastPt.t;
-  if (game.state === 'live' && total) { const now = elapsed(game.period, game.clock, L); if (now != null) end = Math.max(lastPt.t, Math.min(1, now / total)); }
-  const endA = Number.isFinite(fa) ? Math.max(fa, lastPt.a) : lastPt.a, endH = Number.isFinite(fh) ? Math.max(fh, lastPt.h) : lastPt.h;
-  if (end > lastPt.t || endA !== lastPt.a || endH !== lastPt.h) pts.push({ t: Math.max(end, lastPt.t), a: endA, h: endH });
-  return { points: pts.map((p) => ({ t: p.t, a: p.a, h: p.h })), max: Math.max(1, endA, endH), bounds, periods: bounds.length, stepped: !pts.some((p) => p.soft), coarse, end: pts[pts.length - 1].t };
-}
+// (Built in lead.js, which the worker shares for the season's time-leading numbers.)
 
 /* ---------- plus/minus worked out from the play-by-play ---------- */
 // Some leagues (college hoops) do not send +/-. If every substitution is in the play-by-play we can count it:

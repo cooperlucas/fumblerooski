@@ -7,6 +7,7 @@ import { LEAGUE } from '../src/data/leagues.js';
 import { dueAlerts, alertText } from './alerts.js';
 import { rzStep, rzTable } from './redzone.js';
 import { ufcStep, ufcRankings } from './ufc.js';
+import { tlStep, tlTable } from './timelead.js';
 import { nhlStars } from './nhl.js';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports';
@@ -44,6 +45,10 @@ export default {
       if (!env.DB) return json({ ok: false, error: 'No database.' }, 503);
       try { return await ufcRankings(env, url, ctx); } catch (e) { return json({ ok: false, error: String(e?.message || e) }, 500); }
     }
+    if (url.pathname === '/api/tl' && req.method === 'GET') {
+      if (!env.DB) return json({ ok: false, error: 'no database' }, 503);
+      try { return await tlTable(env, url, ctx); } catch (e) { return json({ ok: false, error: String(e?.message || e) }, 500); }
+    }
     if (url.pathname === '/api/rz' && req.method === 'GET') {
       if (!env.DB) return json({ ok: false, error: 'No database.' }, 503);
       try { return await rzTable(env, url, ctx); } catch (e) { return json({ ok: false, error: String(e?.message || e) }, 500); }
@@ -75,6 +80,8 @@ export default {
     if (env.DB && new Date(event?.scheduledTime || Date.now()).getUTCMinutes() % 2 === 0) ctx.waitUntil(rzStep(env).catch(() => {}));
     // Odd minutes: the UFC rankings, read from ufc.com every six hours.
     else if (env.DB) ctx.waitUntil(ufcStep(env).catch(() => {}));
+    // Every minute: time leading across the season (a few days of listings, a few games' plays; lighter beside the red zone).
+    if (env.DB) ctx.waitUntil(tlStep(env, new Date(event?.scheduledTime || Date.now()).getUTCMinutes() % 2 === 0 ? { list: 3, read: 4 } : { list: 4, read: 7 }).catch(() => {}));
     if (!env.DB || !env.VAPID_PRIVATE_KEY) return;
     ctx.waitUntil(run(env));
   },
