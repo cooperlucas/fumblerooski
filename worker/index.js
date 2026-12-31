@@ -81,7 +81,7 @@ export default {
     // Odd minutes: the UFC rankings, read from ufc.com every six hours.
     else if (env.DB) ctx.waitUntil(ufcStep(env).catch(() => {}));
     // Every minute: time leading across the season (a few days of listings, a few games' plays; lighter beside the red zone).
-    if (env.DB) ctx.waitUntil(tlStep(env, new Date(event?.scheduledTime || Date.now()).getUTCMinutes() % 2 === 0 ? { list: 4, read: 4 } : { list: 7, read: 7 }).catch(() => {}));
+    if (env.DB) ctx.waitUntil(tlStep(env, new Date(event?.scheduledTime || Date.now()).getUTCMinutes() % 2 === 0 ? { list: 3, read: 6 } : { list: 4, read: 10 }).catch(() => {}));
     if (!env.DB || !env.VAPID_PRIVATE_KEY) return;
     ctx.waitUntil(run(env));
   },

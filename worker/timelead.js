@@ -56,7 +56,8 @@ async function listDay(db, lg, L, season, day) {
   for (const e of sb.events || []) {
     const comp = e.competitions?.[0];
     const type = Number(e.season?.type) || 0;
-    if (!comp?.status?.type?.completed || Number(e.season?.year) !== season || (type !== 2 && type !== 3)) continue;
+    // Regular season and playoffs only (soccer numbers its season types its own way, and its leagues have no preseason here).
+    if (!comp?.status?.type?.completed || Number(e.season?.year) !== season || (L.sport !== 'soccer' && type !== 2 && type !== 3)) continue;
     const gid = String(e.id);
     if (L.sport === 'baseball') {
       const r = gameLead(comp, null, L);
@@ -93,7 +94,9 @@ export async function tlStep(env, { list = 4, read = 6 } = {}) {
       } else await setMeta(db, `${lg}:t`, now).run();
     } catch { await setMeta(db, `${lg}:t`, now).run().catch(() => {}); }
   }
-  const todo = (await db.prepare('SELECT lg, gid, season FROM tl_games WHERE done = 0 AND tries < 3 ORDER BY gid DESC LIMIT ?').bind(read).all()).results || [];
+  // Leagues with the fewest games left go first, so whole leagues finish (and show up in the app) one after another.
+  const todo = (await db.prepare(`SELECT g.lg, g.gid, g.season FROM tl_games g JOIN (SELECT lg, COUNT(*) AS c FROM tl_games WHERE done = 0 AND tries < 3 GROUP BY lg) p ON p.lg = g.lg
+    WHERE g.done = 0 AND g.tries < 3 ORDER BY p.c ASC, g.gid DESC LIMIT ?`).bind(read).all()).results || [];
   await Promise.all(todo.map(async ({ lg, gid, season }) => {
     const L = LEAGUE[lg];
     try {
