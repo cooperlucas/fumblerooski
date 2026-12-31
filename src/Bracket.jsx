@@ -135,9 +135,14 @@ export function layoutTree(b, d) {
       const pc = [prev[2 * k], prev[2 * k + 1]].filter(Boolean).map((x) => x.c);
       // One feeder (the other team had a bye): sit level with it, the feeder's winner in its own row.
       const sd1 = g && fc.length === 1 ? ['away', 'home'].find((sd) => where.get(g.from[sd])) : null;
-      if (sd1) { const f = where.get(g.from[sd1]); place(i, g, f.c + (sd1 === 'away' ? d.rh / 2 : -d.rh / 2)); f.level = true; continue; }
+      // ...unless the other team is still to come out of the game paired with that feeder (a semifinal with one side set):
+      // then it sits between the two games like any other, lines from both.
+      const pair = [prev[2 * k], prev[2 * k + 1]];
+      const pending = sd1 && pair.every(Boolean) && pair.some((p) => p.g && p.g.id === g.from[sd1]);
+      if (sd1 && !pending) { const f = where.get(g.from[sd1]); place(i, g, f.c + (sd1 === 'away' ? d.rh / 2 : -d.rh / 2)); f.level = true; continue; }
       const c = fc.length === 2 ? (fc[0] + fc[1]) / 2 : pc.length ? pc.reduce((a, x) => a + x, 0) / pc.length : fc[0] ?? top + d.label + k * d.pitch + boxH / 2;
       place(i, g, c);
+      if (pending) cols[i].items[cols[i].items.length - 1].pair = true;
       // A slot whose game isn't set yet still takes the winners already through: whoever won the two games feeding it.
       if ((!g || (!realTeam(g.away) && !realTeam(g.home))) && !(b.t.reseed || []).includes(i)) {
         const it = cols[i].items[cols[i].items.length - 1];
@@ -152,9 +157,9 @@ export function layoutTree(b, d) {
     if (i === 0) return;
     const x2 = col.x;
     const feeders = it.g && !(b.t.reseed || []).includes(i) ? ['away', 'home'].map((sd) => it.g.from[sd]).filter(Boolean).map((id) => ({ id, ...where.get(id) })).filter((f) => f.col != null) : [];
-    if (feeders.length) feeders.forEach((f) => lines.push({ x1: cols[f.col].x + d.colW, y1: f.c, x2, y2: f.level ? f.c : it.c, from: f.id, to: it.g.id, fi: f.it, ti: it, lv: !!f.level }));
+    if (feeders.length && !it.pair) feeders.forEach((f) => lines.push({ x1: cols[f.col].x + d.colW, y1: f.c, x2, y2: f.level ? f.c : it.c, from: f.id, to: it.g.id, fi: f.it, ti: it, lv: !!f.level }));
     else if (i <= base && cols[i - 1].items.some((p) => p.to === it)) cols[i - 1].items.filter((p) => p.to === it).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: p.c, from: p.g?.id, to: it.g?.id, fi: p, ti: it, lv: true }));
-    else if (i > base && !(b.t.reseed || []).includes(i)) [cols[i - 1].items[2 * k], cols[i - 1].items[2 * k + 1]].filter(Boolean).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: it.c, from: p.g?.id, to: it.g?.id, fi: p, ti: it, lv: false }));
+    else if (i > base && (it.pair || !(b.t.reseed || []).includes(i))) [cols[i - 1].items[2 * k], cols[i - 1].items[2 * k + 1]].filter(Boolean).forEach((p) => lines.push({ x1: cols[i - 1].x + d.colW, y1: p.c, x2, y2: it.c, from: p.g?.id, to: it.g?.id, fi: p, ti: it, lv: false }));
   }));
   cols.forEach((col) => col.items.forEach((it) => { it.x = col.x; }));
   const height = Math.max(...cols.flatMap((c) => c.items.map((x) => x.c + boxH / 2))) + 16;
@@ -270,7 +275,8 @@ export function BracketPage({ id, embedded, picker }) {
     const start = (e) => {
       if (e.touches.length !== 2) return; e.preventDefault();
       const g = two(e.touches), r = el.getBoundingClientRect();
-      p = { d: g.d, z: zr.current, fx: (el.scrollLeft + g.cx - r.left) / zr.current, fy: (g.cy - r.top) / zr.current };
+      const clamp = (v, hi) => Math.max(0, Math.min(hi, v)); // fingers off the tree: zoom about its nearest edge
+      p = { d: g.d, z: zr.current, fx: clamp((el.scrollLeft + g.cx - r.left) / zr.current, L.width), fy: clamp((g.cy - r.top) / zr.current, L.height) };
     };
     const move = (e) => {
       if (!p || e.touches.length !== 2) return; e.preventDefault();
@@ -279,9 +285,16 @@ export function BracketPage({ id, embedded, picker }) {
     };
     const end = (e) => { if (p && e.touches.length < 2) { p = null; setZ(zr.current); } };
     const gest = (e) => e.preventDefault(); // Safari's own page zoom
-    el.addEventListener('touchstart', start, { passive: false }); el.addEventListener('touchmove', move, { passive: false });
-    el.addEventListener('touchend', end); el.addEventListener('touchcancel', end); el.addEventListener('gesturestart', gest);
-    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); el.removeEventListener('gesturestart', gest); };
+    // Anywhere on the page, not just on the tree: zoomed out, the tree is short and fingers land on the space below it,
+    // where Safari would zoom the whole page instead.
+    const d = document;
+    d.addEventListener('touchstart', start, { passive: false }); d.addEventListener('touchmove', move, { passive: false });
+    d.addEventListener('touchend', end); d.addEventListener('touchcancel', end);
+    d.addEventListener('gesturestart', gest, { passive: false }); d.addEventListener('gesturechange', gest, { passive: false });
+    return () => {
+      d.removeEventListener('touchstart', start); d.removeEventListener('touchmove', move); d.removeEventListener('touchend', end); d.removeEventListener('touchcancel', end);
+      d.removeEventListener('gesturestart', gest); d.removeEventListener('gesturechange', gest);
+    };
   }, [!!L, L?.width]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { measure(); }, [L, z]); // eslint-disable-line react-hooks/exhaustive-deps
   // Jump the screen so tree point (x, y) is in the middle of what's visible.

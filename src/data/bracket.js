@@ -458,6 +458,15 @@ export function buildBracket(t, games, extra) {
       const pos = new Map(rounds[i - 1].games.map((g, k) => [g.id, k]));
       const p = (g) => Math.min(...['away', 'home'].map((sd) => (g.from[sd] && pos.has(g.from[sd]) ? pos.get(g.from[sd]) : 999)));
       rounds[i].games.sort((a, b) => p(a) - p(b) || byDate(a, b));
+      // A round half as wide as the one before: each game goes in the slot under the pair it comes from (game 3 feeds slot
+      // 1), so a set game doesn't jump ahead of an unset one above it; unset games fill the open slots in date order.
+      const prev = rounds[i - 1].games.length, cur = rounds[i].games;
+      if (cur.length === Math.ceil(prev / 2) && cur.some((g) => p(g) < 999)) {
+        const slot = new Array(cur.length).fill(null), rest = [];
+        for (const g of cur) { const k = p(g) < 999 ? Math.floor(p(g) / 2) : -1; if (k >= 0 && k < slot.length && !slot[k]) slot[k] = g; else rest.push(g); }
+        rest.sort(byDate);
+        rounds[i].games = slot.map((g) => g || rest.shift()).concat(rest);
+      }
     }
     for (let k = spine - 1; k >= 0; k--) {
       const out = [], took = new Set();
