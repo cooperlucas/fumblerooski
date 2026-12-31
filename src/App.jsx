@@ -1,4 +1,5 @@
-import { chartPng } from './chartImage.js';
+import { createPortal } from 'react-dom';
+import { chartPng, cardPng } from './chartImage.js';
 import { FEEDBACK_EMAIL, APP_VERSION } from './config.js';
 import { ALERT_KINDS, readAlerts, alertsBlocker, alertsReady, enableAlerts, disableAlerts, syncAlerts, testAlert } from './alerts.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -93,10 +94,78 @@ export default function App() {
         <Ticker />
         <TabBar active={tab} />
       </div>
+      <HoldSheet />
       <div className="turnback" role="alert"><Mascot /><b>Turn your phone upright</b><span>Fumblerooski only works in portrait.</span></div>
     </div>
   );
 }
+// Press and hold any card (a table, a list, a chart) to get a picture of it: a sheet pops up with the picture, which
+// the phone's own press-and-hold menu can copy or save, plus Copy and Share buttons. Charts with their own picture
+// already under the finger (holdimg) keep the phone's menu straight away.
+function HoldSheet() {
+  const [st, setSt] = useState(null); // { src, blob, title } while open; src null while it's being drawn
+  useEffect(() => {
+    let t = 0, start = null, fired = false;
+    const cancel = () => { clearTimeout(t); start = null; };
+    const down = (e) => {
+      if (e.touches.length !== 1) { cancel(); return; }
+      const tg = e.target;
+      if (!(tg instanceof Element) || tg.closest('.holdimg, input, select, textarea, .flow.scrub, .bktree, .holdsheet')) return;
+      const card = tg.closest('.card'); if (!card) return;
+      fired = false;
+      start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      t = setTimeout(async () => {
+        fired = true; start = null;
+        const title = document.querySelector('.app .stick h1.subtitle')?.textContent?.trim() || '';
+        const h2 = card.closest('section')?.querySelector('.h2, h2')?.textContent?.trim() || '';
+        const cap = title ? { title, sub: h2 } : { title: h2 };
+        setSt({ src: null, blob: null, name: (title || h2 || 'fumblerooski').replace(/[^\w]+/g, '-').toLowerCase() });
+        try {
+          const blob = await cardPng(card, cap);
+          setSt((o) => (o ? { ...o, blob, src: URL.createObjectURL(blob) } : o));
+        } catch { setSt((o) => (o ? { ...o, failed: true } : o)); }
+      }, 520);
+    };
+    const move = (e) => { if (start && Math.hypot(e.touches[0].clientX - start.x, e.touches[0].clientY - start.y) > 10) cancel(); };
+    const up = () => cancel();
+    const click = (e) => { if (fired) { e.preventDefault(); e.stopPropagation(); fired = false; } }; // the tap that ends a hold opens nothing
+    document.addEventListener('touchstart', down, { passive: true });
+    document.addEventListener('touchmove', move, { passive: true });
+    document.addEventListener('touchend', up, { passive: true });
+    document.addEventListener('touchcancel', up, { passive: true });
+    window.addEventListener('scroll', cancel, { passive: true, capture: true });
+    document.addEventListener('click', click, true);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('touchstart', down); document.removeEventListener('touchmove', move); document.removeEventListener('touchend', up);
+      document.removeEventListener('touchcancel', up); window.removeEventListener('scroll', cancel, { capture: true }); document.removeEventListener('click', click, true);
+    };
+  }, []);
+  useEffect(() => () => { if (st?.src) URL.revokeObjectURL(st.src); }, [st?.src]);
+  const [note, setNote] = useState('');
+  if (!st) return null;
+  const close = () => { setSt(null); setNote(''); };
+  const copy = async () => {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': st.blob })]); setNote('Copied'); setTimeout(close, 700); } catch { setNote('Press and hold the picture to copy it'); }
+  };
+  const file = st.blob ? new File([st.blob], st.name + '.png', { type: 'image/png' }) : null;
+  const canShare = file && navigator.canShare?.({ files: [file] });
+  const share = async () => { try { await navigator.share({ files: [file] }); close(); } catch { /* closed the sheet */ } };
+  return createPortal(
+    <div className="holdsheet" role="dialog" aria-label="Picture of this card" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div className="hsbox">
+        {st.src ? <img src={st.src} alt="Picture of the card" className="hsimg" /> : <div className="hswait">{st.failed ? "Couldn't make the picture" : 'Making the picture…'}</div>}
+        {st.src ? <div className="hshint">Press and hold the picture to copy or save it</div> : null}
+        <div className="hsbtns">
+          {st.blob && typeof ClipboardItem !== 'undefined' ? <button type="button" className="hsbtn on" onClick={copy}>{note === 'Copied' ? 'Copied!' : 'Copy'}</button> : null}
+          {canShare ? <button type="button" className="hsbtn" onClick={share}>Share</button> : null}
+          <button type="button" className="hsbtn" onClick={close}>Close</button>
+        </div>
+        {note && note !== 'Copied' ? <div className="hshint">{note}</div> : null}
+      </div>
+    </div>, document.body);
+}
+
 const Page = ({ children }) => <main className="page"><div className="enter">{children}</div></main>;
 
 /* ---------- Bottom ticker: today's scores crawling by, league by league, like an old sports channel ---------- */

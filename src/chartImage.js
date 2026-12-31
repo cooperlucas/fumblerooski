@@ -35,8 +35,44 @@ async function htmlImage(el, scale, skip) {
 }
 
 // The picture: a dark card with the title on top, the chart, and the app's name underneath.
-export async function chartPng(node, { title = '', sub = '' } = {}, skip) {
-  const S = 3, pad = 14 * S, { im, w, h } = node instanceof SVGElement ? await svgImage(node, S) : await htmlImage(node, S, skip);
+export async function chartPng(node, caption = {}, skip) {
+  const S = 3, { im, w, h } = node instanceof SVGElement ? await svgImage(node, S) : await htmlImage(node, S, skip);
+  return framed(im, w, h, caption, S);
+}
+
+// Any card in the app (tables, lists, charts), as it would look with room for all of it: a copy is laid out off screen
+// with its sideways scrollers opened up to full width, pinned duplicate headers dropped, the hidden ones shown, and
+// nothing animating, then drawn.
+export async function cardPng(card, caption = {}) {
+  const S = 3;
+  const copy = card.cloneNode(true);
+  // Pinned (sticky) headers go back in their place: there's no page scrolling under them in a picture.
+  const liveAll = card.querySelectorAll('*'), copyAll = copy.querySelectorAll('*');
+  liveAll.forEach((n, i) => { if (getComputedStyle(n).position === 'sticky' && copyAll[i]) { copyAll[i].style.position = 'static'; copyAll[i].style.top = 'auto'; } });
+  copy.querySelectorAll('.holdimg, .fhead, .bkmapdock').forEach((n) => n.remove());
+  copy.querySelectorAll('thead.ghost').forEach((n) => { n.style.visibility = 'visible'; });
+  [copy, ...copy.querySelectorAll('*')].forEach((n) => { if (n.style) { n.style.animation = 'none'; n.style.transition = 'none'; } });
+  // Open up the scrollers: the copy grows as wide as its widest table (but never narrower than the card).
+  const live = [...card.querySelectorAll('*')].filter((n) => n.scrollWidth > n.clientWidth + 2 && /auto|scroll|hidden|clip/.test(getComputedStyle(n).overflowX));
+  const extra = live.reduce((m, n) => Math.max(m, n.scrollWidth - n.clientWidth), 0);
+  copy.querySelectorAll('*').forEach((n) => { const o = n.style; if (o && n.matches('.pbox, .tswrap, .scrollx, [class*="scroll"]')) { o.overflow = 'visible'; o.marginTop = '0'; } });
+  copy.querySelectorAll('.pbox').forEach((n) => { n.style.marginTop = '0'; });
+  copy.style.margin = '0';
+  copy.style.width = card.offsetWidth + extra + 'px';
+  copy.style.maxWidth = 'none';
+  copy.style.overflow = 'visible';
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-20000px;top:0;pointer-events:none;';
+  card.parentNode.insertBefore(holder, card); // same spot in the page, so the same styles apply
+  holder.appendChild(copy);
+  try {
+    const { im, w, h } = await htmlImage(copy, S);
+    return framed(im, w, h, caption, S);
+  } finally { holder.remove(); }
+}
+
+function framed(im, w, h, { title = '', sub = '' } = {}, S = 3) {
+  const pad = 14 * S;
   const body = getComputedStyle(document.body), font = body.fontFamily;
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--yellow').trim() || '#FFBE2E';
   const head = title ? (sub ? 46 : 30) * S : 0, foot = 22 * S;

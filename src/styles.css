@@ -1108,3 +1108,15 @@ button.pick.date { cursor: pointer; }
 
 .shotbox, .holdhost { position: relative; }
 .holdimg { position: absolute; z-index: 2; opacity: 0.01; -webkit-touch-callout: default; -webkit-user-select: none; user-select: none; }
+/* Press-and-hold picture sheet */
+.holdsheet { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); background: rgba(8, 6, 4, 0.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: frEnter 180ms ease-out both; }
+.hsbox { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; }
+.hsimg { display: block; max-width: min(92vw, 560px); max-height: 66vh; object-fit: contain; border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.45); -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+.hswait { padding: 40px 28px; border-radius: 14px; background: var(--panel); color: var(--mute); font-weight: 800; }
+.hshint { color: #F5EBDD; opacity: .8; font-size: 12.5px; font-weight: 700; text-align: center; }
+.hsbtns { display: flex; gap: 10px; }
+.hsbtn { min-width: 88px; padding: 11px 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; font-weight: 900; font-size: 15px; }
+.hsbtn.on { background: var(--yellow); border-color: var(--yellow); color: #1A1411; }
+/* Holding a card makes its picture (above), so the phone's text-selection and link menus stay out of the way there. */
+.card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.card input, .card textarea { -webkit-user-select: auto; user-select: auto; }
