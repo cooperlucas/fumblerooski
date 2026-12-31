@@ -121,7 +121,7 @@ export async function tlTable(env, url, ctx) {
   const rows = (await db.prepare('SELECT team, COUNT(*) AS games, AVG(lead) AS lead, AVG(trail) AS trail FROM tl_res WHERE lg = ? AND season = ? GROUP BY team').bind(lg, season).all()).results || [];
   const prog = await db.prepare('SELECT SUM(CASE WHEN done > 0 THEN 1 ELSE 0 END) AS done, COUNT(*) AS total FROM tl_games WHERE lg = ? AND season = ?').bind(lg, season).first();
   const teams = Object.fromEntries(rows.map((r) => [r.team, { lead: Math.round(r.lead * 1000) / 1000, trail: Math.round(r.trail * 1000) / 1000, games: r.games }]));
-  const listing = (await meta(db, `${lg}:cursor`) || '') < ymd(Date.now());
+  const listing = (await meta(db, `${lg}:cursor`) || '') < ymd(Date.now() - 86400e3); // still catching up (not just a new day starting)
   const res = new Response(JSON.stringify({ lg, season, teams, done: prog?.done || 0, total: prog?.total || 0, listing }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=600' } });
   if (cache) { const put = cache.put(key, res.clone()); if (ctx?.waitUntil) ctx.waitUntil(put); else await put; }
   return res;
