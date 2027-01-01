@@ -21,17 +21,35 @@ function svgImage(svg, scale) {
   return new Promise((ok, no) => { const im = new Image(); im.onload = () => ok({ im, w, h }); im.onerror = no; im.src = url; });
 }
 
+// Text that sits on one line on screen stays on one line in the picture. The picture copies each box's size from the screen,
+// and Safari measures the drawn text a hair wider, so a label that just fit ("Total yards") would wrap and run into the bar under it.
+// Setting nowrap on text that's already one line changes nothing on screen; it's put back afterwards anyway.
+function keepLines(root) {
+  const rng = document.createRange(), set = [];
+  root.querySelectorAll('*').forEach((n) => {
+    if (!n.style || n.style.whiteSpace || ![...n.childNodes].some((t) => t.nodeType === 3 && t.textContent.trim())) return;
+    rng.selectNodeContents(n);
+    const rs = [...rng.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    if (!rs.length) return;
+    const minH = Math.min(...rs.map((r) => r.height)), top = Math.min(...rs.map((r) => r.top));
+    if (rs.every((r) => r.top - top < minH * 0.6)) { n.style.whiteSpace = 'nowrap'; set.push(n); } // a second line starts a full line lower
+  });
+  return () => set.forEach((n) => { n.style.whiteSpace = ''; });
+}
+
 // A card built from ordinary page elements (bars, numbers): drawn whole, as it looks on screen.
 async function htmlImage(el, scale, skip) {
   const { toCanvas } = await import('html-to-image');
   // Let bars finish growing in first (endless ones, like a live dot's pulse, don't count).
   const anims = el.getAnimations?.({ subtree: true }).filter((a) => a.effect?.getTiming?.().iterations !== Infinity) || [];
   await Promise.race([Promise.all(anims.map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 2000))]);
-  const bg = getComputedStyle(el).backgroundColor;
-  const opts = { pixelRatio: scale, backgroundColor: bg, filter: (n) => n !== skip, cacheBust: false, style: { margin: '0' } }; // no margin, or the card slides down and loses its bottom edge
-  await toCanvas(el, opts); // Safari draws a first pass without the web fonts; the second one has them
-  const c = await toCanvas(el, opts);
-  return { im: c, w: c.width, h: c.height };
+  const opts = { pixelRatio: scale, filter: (n) => n !== skip, cacheBust: false, style: { margin: '0' } }; // no margin, or the card slides down and loses its bottom edge; no fill, so the card's rounded corners show the frame behind them
+  const undo = keepLines(el);
+  try {
+    await toCanvas(el, opts); // Safari draws a first pass without the web fonts; the second one has them
+    const c = await toCanvas(el, opts);
+    return { im: c, w: c.width, h: c.height };
+  } finally { undo(); }
 }
 
 // The picture: a dark card with the title on top, the chart, and the app's name underneath.
