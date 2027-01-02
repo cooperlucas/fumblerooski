@@ -6,8 +6,8 @@ import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm';
 import fontDisplay from './fonts/RooskiDisplay.ttf';
 import fontBold from './fonts/RooskiBold.ttf';
 import fontText from './fonts/RooskiText.ttf';
-import { gameFacts, teamFacts, playerFacts, screenFacts } from './preview-data.js';
-import { gameSvg, teamSvg, playerSvg } from './preview-svg.js';
+import { gameFacts, teamFacts, playerFacts, tvFacts, screenFacts } from './preview-data.js';
+import { gameSvg, teamSvg, playerSvg, tvSvg } from './preview-svg.js';
 
 const HOME = 'https://fumblerooski.app';
 // First piece of every address the app answers to (src/App.jsx). Anything else is a file or the 404 page.
@@ -21,20 +21,22 @@ const getJSON = async (u) => {
   if (!r.ok) throw new Error(`${r.status} ${u}`);
   return r.json();
 };
+const tvToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()).replace(/-/g, '');
 const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
 
 // The facts for an address, kept a little while at the edge (a live game for 30 seconds, a final for an hour).
 async function factsFor(parts, ctx) {
-  const [name, lg, id] = parts;
-  const kind = name === 'game' || name === 'replay' ? 'game' : name === 'team' ? 'team' : name === 'player' ? 'player' : null;
+  let [name, lg, id] = parts;
+  if (name === 'tv') { id = /^\d{8}$/.test(lg || '') ? lg : tvToday(); lg = 'all'; } // /tv is today's guide, /tv/20270102 that day's
+  const kind = name === 'game' || name === 'replay' ? 'game' : name === 'team' ? 'team' : name === 'player' ? 'player' : name === 'tv' ? 'tv' : null;
   if (!kind || !lg || !id) return screenFacts(parts);
   const key = new Request(`${HOME}/__facts/v1/${kind}/${lg}/${id}`);
   const cache = caches.default;
   const hit = await cache.match(key);
   if (hit) return hit.json();
-  const f = await ({ game: gameFacts, team: teamFacts, player: playerFacts })[kind](lg, id, getJSON);
+  const f = kind === 'tv' ? await tvFacts(id, getJSON) : await ({ game: gameFacts, team: teamFacts, player: playerFacts })[kind](lg, id, getJSON);
   if (f) {
-    const ttl = kind === 'game' ? (f.state === 'in' ? 30 : f.state === 'pre' ? 300 : 3600) : kind === 'team' ? 1800 : 21600;
+    const ttl = kind === 'game' ? (f.state === 'in' ? 30 : f.state === 'pre' ? 300 : 3600) : kind === 'tv' ? 600 : kind === 'team' ? 1800 : 21600;
     ctx.waitUntil(cache.put(key, new Response(JSON.stringify(f), { headers: { 'content-type': 'application/json', 'cache-control': `max-age=${ttl}` } })));
   }
   return f;
@@ -51,7 +53,7 @@ export async function appPage(req, env, ctx) {
   const url = new URL(req.url);
   const parts = partsOf(url.pathname);
   let f = null;
-  try { f = await within(factsFor(parts, ctx), 2500); } catch { /* the page still opens, with the generic preview */ }
+  try { f = await within(factsFor(parts, ctx), parts[0] === 'tv' ? 4000 : 2500); } catch { /* the page still opens, with the generic preview */ }
   const page = await env.ASSETS.fetch(new Request(`${url.origin}/`, { headers: { accept: 'text/html' } }));
   const canonical = HOME + url.pathname.replace(/\/+$/, '');
   const pic = f && f.kind !== 'screen' ? `${HOME}/og/${f.kind}/${f.lg}/${encodeURIComponent(f.id)}.png?v=${tagOf(f.key)}` : null;
@@ -105,7 +107,7 @@ async function inlineImage(href, w, h) {
 
 export async function previewImage(req, env, ctx) {
   const url = new URL(req.url);
-  const m = /^\/og\/(game|team|player)\/([a-z0-9]+)\/([^/]+)\.png$/.exec(url.pathname);
+  const m = /^\/og\/(game|team|player|tv)\/([a-z0-9]+)\/([^/]+)\.png$/.exec(url.pathname);
   if (!m) return new Response('Not found', { status: 404 });
   const cache = caches.default;
   const key = new Request(url.toString());
@@ -114,15 +116,15 @@ export async function previewImage(req, env, ctx) {
   const [, kind, lg, rawId] = m;
   const id = decodeURIComponent(rawId);
   let f = null;
-  try { f = await within(factsFor([kind, lg, id], ctx), 4000); } catch { /* falls back below */ }
+  try { f = await within(factsFor(kind === 'tv' ? ['tv', id] : [kind, lg, id], ctx), 6000); } catch { /* falls back below */ }
   if (!f?.pic) return env.ASSETS.fetch(new Request(`${url.origin}/og.png`));
   const p = { ...f.pic };
   if (kind === 'game') {
     const [al, hl] = await Promise.all([inlineImage(p.away.logoUrl, 300, 300), inlineImage(p.home.logoUrl, 300, 300)]);
     p.away = { ...p.away, logo: al }; p.home = { ...p.home, logo: hl };
   } else if (kind === 'team') p.logo = await inlineImage(p.logoUrl, 400, 400);
-  else { [p.photo, p.logo] = await Promise.all([inlineImage(p.photoUrl, 580, 420), inlineImage(p.logoUrl, 120, 120)]); }
-  const svg = kind === 'game' ? gameSvg(p) : kind === 'team' ? teamSvg(p) : playerSvg(p);
+  else if (kind === 'player') { [p.photo, p.logo] = await Promise.all([inlineImage(p.photoUrl, 580, 420), inlineImage(p.logoUrl, 120, 120)]); }
+  const svg = kind === 'game' ? gameSvg(p) : kind === 'team' ? teamSvg(p) : kind === 'tv' ? tvSvg(p) : playerSvg(p);
   wasmReady = wasmReady || initWasm(resvgWasm).catch((e) => { wasmReady = null; throw e; });
   await wasmReady;
   const r = new Resvg(svg, { font: { fontBuffers: fonts(), loadSystemFonts: false, defaultFontFamily: 'RooskiText' }, fitTo: { mode: 'width', value: 1200 } });

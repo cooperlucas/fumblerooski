@@ -131,3 +131,38 @@ export function playerSvg(p) {
   if (p.team) body += fitTxt(x, y, p.team, F.text, maxW, 30, DIM);
   return frame(body, { washes: [{ cx: 230, cy: 330, r: 560, color: c }], league: p.league, leagueColor: p.leagueColor, foot: p.foot });
 }
+
+// tv: { label, rows: [{ time, net, league, leagueColor, state, neutral, away, home }], more }
+export function tvSvg(t) {
+  let body = txt(W - 60, 86, `${t.label.toUpperCase()} · ET`, F.display, 26, INK, 'end', ' letter-spacing="1"');
+  const rows = t.rows.slice(0, 7), top = 112, rh = 58;
+  rows.forEach((r, i) => {
+    const y = top + i * rh, mid = y + rh / 2;
+    if (i % 2 === 0) body += `<rect x="40" y="${y}" width="${W - 80}" height="${rh - 4}" rx="12" fill="#FFFFFF" opacity="0.04"/>`;
+    const live = r.state === 'in';
+    body += txt(60, mid + 10, r.time, F.bold, 26, live ? LIVE : r.state === 'post' ? DIM : GOLD);
+    // Network tag
+    const nf = fit(r.net, F.display, 118, 22, 14);
+    body += `<rect x="210" y="${mid - 19}" width="134" height="38" rx="9" fill="#2B2119" stroke="#47382A" stroke-width="2"/>`;
+    body += txt(277, mid + 8, nf.text, F.display, nf.size, INK, 'middle');
+    // Teams: a color chip and the name, away at home
+    let x = 372;
+    const team = (s, maxW) => {
+      const c = glow(s.color, s.alt);
+      body += `<rect x="${x}" y="${mid - 15}" width="12" height="30" rx="4" fill="${c}"/>`;
+      x += 24;
+      const rank = s.rank ? `${s.rank} ` : '';
+      const rw = rank ? textWidth(rank, F.bold, 20) : 0;
+      if (rank) body += txt(x, mid + 8, rank, F.bold, 20, GOLD);
+      const f = fit(s.name, F.bold, maxW - rw, 30, 18);
+      body += txt(x + rw, mid + 10, f.text, F.bold, f.size, INK);
+      x += rw + textWidth(f.text, F.bold, f.size) + 14;
+    };
+    team(r.away, 300);
+    body += txt(x, mid + 8, r.neutral ? 'vs' : 'at', F.text, 22, DIM); x += 36;
+    team(r.home, 300);
+    body += txt(W - 60, mid + 8, r.league, F.display, 18, r.leagueColor || GOLD, 'end');
+  });
+  if (!rows.length) body += txt(W / 2, 320, 'TV GUIDE', F.display, 80, INK, 'middle');
+  return frame(body, { league: 'Sports on TV', leagueColor: GOLD, foot: t.more ? `+ ${t.more} more games on national TV, by network and time` : 'Every game by network and time' });
+}

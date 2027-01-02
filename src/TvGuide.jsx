@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LEAGUE } from './data/leagues.js';
 import { getScoreboard, liveColor } from './data/espn.js';
 import { useQuery, boardRefresh, useLeaguePrefs, shownLeagues } from './data/store.js';
-import { go, swap, Loading, Problem, Empty, shortTv } from './ui.jsx';
+import { go, swap, Loading, Problem, Empty, shortTv, ShareLink } from './ui.jsx';
 
 const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 const dayOf = (s) => new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
@@ -105,6 +105,8 @@ export default function TvGuide({ day: dayParam }) {
         <button className="chipb" aria-pressed={streaming} onClick={() => setStreaming((v) => !v)}>Streaming</button>
         <button className="chipb" aria-pressed={local} onClick={() => setLocal((v) => !v)}>Local TV</button>
         <span className="tvnote">All times {new Intl.DateTimeFormat([], { timeZoneName: 'short' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value || 'local'}</span>
+        {/* The link names the day, so it shows that day's lineup whenever it's opened. */}
+        <ShareLink path={`tv/${day}`} label="Share this TV guide" />
       </div>
       {q.loading && !q.data ? <Loading rows={6} />
         : q.error && !q.data ? <Problem error={q.error} retry={q.reload} />

@@ -11,7 +11,7 @@ import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
 import { BracketPage, TourneyBar, BracketLinks, GameBracketLink, liveTourneys, leagueTourneys, Trophy, bracketHref } from './Bracket.jsx';
 import { TOURNEYS as TOURNEYS_ALL, tourneyFor } from './data/bracket.js';
-import { go, swap, useRoute, linkTo, currentPath, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine , sharedYear, Belt } from './ui.jsx';
+import { go, swap, useRoute, linkTo, currentPath, ShareLink, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine , sharedYear, Belt } from './ui.jsx';
 import TvGuide from './TvGuide.jsx';
 
 /* ---------- router ---------- */
@@ -4276,26 +4276,6 @@ function ChartHold({ game, what, card }) {
   return <img ref={ref} className="holdimg" src={src || BLANK} alt="" draggable={false} style={box || { display: 'none' }} onClick={pass} />;
 }
 
-/* ---------- Share a link ---------- */
-// The phone's share sheet with a link straight to this screen (copied instead where there is no share sheet).
-// Just the link: the preview card (score, team, player) is drawn by the worker for that address.
-function ShareLink({ path, label }) {
-  const [copied, setCopied] = useState(false);
-  const share = async (e) => {
-    e.stopPropagation();
-    const url = linkTo(path);
-    try {
-      if (navigator.share) { await navigator.share({ url }); return; }
-    } catch (err) { if (err?.name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* nothing to do */ }
-  };
-  return (
-    <button className="bshare" onClick={share} aria-label={label}>
-      {copied ? <span className="bcopied">Link copied</span> : null}
-      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" /><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" /></svg>
-    </button>
-  );
-}
 const ShareGame = ({ g, lg }) => <ShareLink path={`game/${lg}/${g.id}`} label={g.fight ? 'Share this fight' : 'Share this game'} />;
 
 /* ---------- First open: pick your teams ---------- */

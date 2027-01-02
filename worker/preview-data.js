@@ -117,3 +117,46 @@ export function screenFacts(parts) {
   const description = L && (name === 'league' || name === 'stats' || name === 'leaders') ? `${L.name} live scores, schedules, standings and stats. No betting odds, no account.` : null;
   return { kind: 'screen', title: `${pick} · Fumblerooski`, description };
 }
+
+// A day's TV guide (/tv/20270102): the marquee games on national TV that day, for the link's title and picture.
+const NET = { 'SEC Network': 'SECN', 'ACC Network': 'ACCN', 'CBS Sports Network': 'CBSSN', 'Big Ten Network': 'BTN', 'NFL Network': 'NFL Net', 'NHL Network': 'NHL Net', 'MLB Network': 'MLB Net', 'USA Network': 'USA', 'The CW': 'CW', Fox: 'FOX' };
+const STREAM = /\+$|^(Peacock|Prime Video|Netflix|Apple TV|Max|HBO Max|YouTube|DAZN|HBCU Go)$/i;
+const BIG = new Set(['ABC', 'CBS', 'FOX', 'NBC']), CABLE = new Set(['ESPN', 'ESPN2', 'TNT', 'TBS', 'truTV', 'FS1']);
+const etDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: ET, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d).replace(/-/g, '');
+export async function tvFacts(dayIn, get) {
+  const day = /^\d{8}$/.test(dayIn || '') ? dayIn : etDay();
+  const lgs = Object.values(LEAGUE).filter((L) => !L.fight);
+  const boards = await Promise.allSettled(lgs.map((L) => {
+    const q = new URLSearchParams({ ...(L.params || {}), dates: day });
+    return get(`${SITE}/${L.sport}/${L.slug}/scoreboard?${q}`).then((d) => ({ L, d }));
+  }));
+  const games = [];
+  for (const b of boards) {
+    if (b.status !== 'fulfilled') continue;
+    const { L, d } = b.value;
+    for (const e of d.events || []) {
+      const c = e.competitions?.[0]; if (!c) continue;
+      const st = c.status?.type || {};
+      if (/cancel|postpon/i.test(st.name || '')) continue;
+      const nat = (c.geoBroadcasts || []).filter((x) => /national/i.test(x.market?.type || '') && !/radio/i.test(x.type?.shortName || '')).map((x) => x.media?.shortName).filter(Boolean).map((n) => NET[n] || n);
+      const net = nat.find((n) => !STREAM.test(n));
+      if (!net) continue;
+      const side = (ha) => { const x = c.competitors?.find((k) => k.homeAway === ha) || {}; const t = x.team || {}; return { name: shortName(t, L.college), abbr: t.abbreviation || '', rank: L.college ? rankOf(x) : 0, color: t.color, alt: t.alternateColor, score: x.score ?? '' }; };
+      const away = side('away'), home = side('home');
+      const state = st.state === 'in' ? 'in' : st.state === 'post' ? 'post' : 'pre';
+      const weight = (BIG.has(net) ? 30 : CABLE.has(net) ? 18 : 8) + (away.rank ? 26 - away.rank : 0) / 2 + (home.rank ? 26 - home.rank : 0) / 2 + (L.id === 'nfl' ? 20 : 0) + (c.timeValid === false ? -50 : 0);
+      games.push({ lg: L.id, league: L.short, leagueColor: L.color, net, date: c.date || e.date, timeKnown: c.timeValid !== false, state, status: st.shortDetail || '', neutral: !!c.neutralSite, away, home, weight });
+    }
+  }
+  const label = when(`${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)}T17:00:00Z`, false);
+  const top = [...games].sort((a, b) => b.weight - a.weight).slice(0, 7).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  const nets = new Set(games.map((g) => g.net));
+  const headline = top.slice().sort((a, b) => b.weight - a.weight).slice(0, 2).map((g) => `${g.away.rank ? '#' + g.away.rank + ' ' : ''}${g.away.name} ${g.neutral ? 'vs' : 'at'} ${g.home.rank ? '#' + g.home.rank + ' ' : ''}${g.home.name} (${g.net})`);
+  return {
+    kind: 'tv', lg: 'all', id: day, key: top.map((g) => `${g.away.abbr}${g.away.score}${g.home.abbr}${g.home.score}${g.state}`).join('|'),
+    title: `Sports on TV · ${label}`,
+    description: games.length ? `${games.length} games on national TV across ${nets.size} networks${headline.length ? `, including ${headline.join(' and ')}` : ''}. The full grid by network on Fumblerooski. No betting odds.` : 'The day\'s games by network and time on Fumblerooski. No betting odds.',
+    alt: `Sports on TV, ${label}`,
+    pic: { label, rows: top.map((g) => ({ ...g, time: g.state === 'pre' ? (g.timeKnown ? timeFmt.format(new Date(g.date)) : 'TBD') : g.state === 'in' ? 'LIVE' : 'FINAL' })), more: Math.max(0, games.length - top.length) },
+  };
+}

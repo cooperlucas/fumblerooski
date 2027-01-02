@@ -478,3 +478,24 @@ export function TabBar({ active }) {
   );
 }
 export const DemoBar = () => (isDemo() ? <div className="demo">DEMO DATA, NOT REAL SCORES{demoLocked ? null : <button onClick={() => setDemo(false)}>Go live</button>}</div> : null);
+
+/* ---------- Share a link ---------- */
+// The phone's share sheet with a link straight to this screen (copied instead where there is no share sheet).
+// Just the link: the preview card (score, team, player) is drawn by the worker for that address.
+export function ShareLink({ path, label }) {
+  const [copied, setCopied] = useState(false);
+  const share = async (e) => {
+    e.stopPropagation();
+    const url = linkTo(path);
+    try {
+      if (navigator.share) { await navigator.share({ url }); return; }
+    } catch (err) { if (err?.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* nothing to do */ }
+  };
+  return (
+    <button className="bshare" onClick={share} aria-label={label}>
+      {copied ? <span className="bcopied">Link copied</span> : null}
+      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" /><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" /></svg>
+    </button>
+  );
+}
