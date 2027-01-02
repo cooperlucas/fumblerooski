@@ -1124,3 +1124,32 @@ button.pick.date { cursor: pointer; }
 /* Holding a card makes its picture (above), so the phone's text-selection and link menus stay out of the way there. */
 .card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .card input, .card textarea { -webkit-user-select: auto; user-select: auto; }
+
+/* TV Guide: networks down the side, time across the top; the grid scrolls both ways inside its own box so the
+   network names and the times stay pinned. */
+.tvpage .tvopts { margin-top: 2px; align-items: center; }
+.tvpage .tvopts .chipb { min-height: 34px; }
+.tvnote { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--dim); white-space: nowrap; padding-left: 8px; }
+.tvg { margin: 10px -18px 0; overflow: auto; height: calc(100dvh - var(--headh, 56px) - 210px); min-height: 360px; overscroll-behavior: contain; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--bg); }
+.tvin { position: relative; }
+.tvtimes { position: sticky; top: 0; z-index: 3; display: flex; height: 28px; background: var(--panel2); border-bottom: 1px solid var(--rule); }
+.tvcorner { position: sticky; left: 0; z-index: 4; margin-left: calc(-1 * 76px); flex: none; background: var(--panel2); border-right: 1px solid var(--rule); }
+.tvslot { flex: none; padding: 7px 0 0 6px; font-size: 11px; font-weight: 800; color: var(--soft); border-left: 1px solid var(--rule); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tvslot small { margin-left: 3px; font-size: 9px; font-weight: 800; color: var(--dim); }
+.tvrow { display: flex; border-bottom: 1px solid var(--rule); }
+.tvch { position: sticky; left: 0; z-index: 2; flex: none; display: flex; align-items: center; justify-content: center; padding: 0 4px; background: var(--panel); border-right: 1px solid var(--rule); }
+.tvch span { font-stretch: 112%; font-style: italic; font-weight: 900; font-size: 13px; text-align: center; line-height: 1.1; overflow-wrap: anywhere; }
+.tvlane { position: relative; flex: none; background-image: linear-gradient(to right, var(--rule) 1px, transparent 1px); background-size: 72px 100%; }
+.tvblk { position: absolute; display: flex; flex-direction: column; padding: 0; border: 0; border-radius: 8px; overflow: hidden; text-align: left; background: var(--chip); box-shadow: inset 4px 0 0 var(--lg, var(--yellow)), 0 1px 2px rgba(0,0,0,.25); }
+.tvblk.done { filter: saturate(0.55) brightness(0.85); }
+.tvwhen { display: flex; align-items: center; gap: 5px; height: 16px; flex: none; padding: 0 6px 0 10px; font-size: 10px; font-weight: 800; color: var(--soft); background: var(--panel2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.tvwhen b { color: var(--lg, var(--yellow)); font-weight: 900; }
+.tvlive { width: 6px; height: 6px; border-radius: 50%; background: #FF4A3D; flex: none; }
+.tvteam { flex: 1; min-height: 0; display: flex; align-items: center; gap: 5px; padding: 0 7px 0 10px; font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; }
+.tvteam i { font-style: normal; font-size: 9px; font-weight: 800; opacity: 0.75; }
+.tvrk { font-size: 10px; font-weight: 900; color: var(--yellow); background: rgba(12,17,36,.55); border-radius: 4px; padding: 0 3px; line-height: 14px; }
+.tvnm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tvsc { flex: none; font-weight: 900; font-variant-numeric: tabular-nums; }
+.tvnow { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #FF4A3D; z-index: 1; pointer-events: none; }
+
+.chipb.tvchip { display: inline-flex; align-items: center; gap: 6px; }

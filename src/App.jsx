@@ -12,6 +12,7 @@ import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from
 import { BracketPage, TourneyBar, BracketLinks, GameBracketLink, liveTourneys, leagueTourneys, Trophy, bracketHref } from './Bracket.jsx';
 import { TOURNEYS as TOURNEYS_ALL, tourneyFor } from './data/bracket.js';
 import { go, swap, useRoute, linkTo, currentPath, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine , sharedYear, Belt } from './ui.jsx';
+import TvGuide from './TvGuide.jsx';
 
 /* ---------- router ---------- */
 const ROOTS = new Set(['', 'scores', 'leagues', 'stats']);
@@ -62,6 +63,7 @@ export default function App() {
   else if (name === 'game' && LEAGUE[a] && b) { tab = ''; body = LEAGUE[a].fight ? <FightPage key={a + b} id={b} /> : <GamePage key={a + b} lg={a} id={b} />; }
   else if (name === 'replay' && LEAGUE[a] && b) { tab = ''; body = <ReplayPage key={a + b} lg={a} id={b} start={Number(c) || 0} />; }
   else if (name === 'bracket' && TOURNEYS_ALL.some((x) => x.id === a)) { const t = TOURNEYS_ALL.find((x) => x.id === a); title = LEAGUE[t.lg].name; tab = 'leagues'; body = <LeaguePage key={'b' + a} lg={t.lg} start="bracket" startTourney={a} />; }
+  else if (name === 'tv') { title = 'TV Guide'; tab = ''; body = <TvGuide key={a || 'today'} day={/^\d{8}$/.test(a || '') ? a : null} />; }
   else if (name === 'search') { tab = ''; body = <Search />; }
   else if (name === 'welcome') { title = 'Pick your teams'; tab = ''; body = <Welcome />; }
   else if (name === 'about') { title = 'About'; tab = 'leagues'; body = <About />; }
@@ -453,6 +455,7 @@ function Scores() {
       <div className="chips" role="group" aria-label="League">
         <button className="chipb rchip" aria-pressed={!pickL} aria-label="Headliners" title="Headliners" onClick={() => setLg('top')}><StarCut /></button>
         {shownLeagues(prefs).map((l) => <button key={l.id} className="chipb" aria-pressed={pickL === l.id} onClick={() => setLg(l.id)}>{l.short}</button>)}
+        <button className="chipb tvchip" onClick={() => go('tv')} aria-label="TV Guide"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M8 2.5 12 6l4-3.5" /></svg>TV</button>
       </div>
       {!pickL ? <><AlertsNews /><InstallNudge /></> : null}
       {q.loading && !q.data ? <Loading rows={5} /> : q.error && !q.data ? <Problem error={q.error} retry={q.reload} /> : !pickL ? (

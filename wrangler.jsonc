@@ -8,7 +8,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*", "/og/*", "/scores", "/scores/*", "/leagues", "/leagues/*", "/stats", "/stats/*", "/league", "/league/*", "/team", "/team/*", "/leaders", "/leaders/*", "/player", "/player/*", "/game", "/game/*", "/replay", "/replay/*", "/bracket", "/bracket/*", "/search", "/search/*", "/welcome", "/welcome/*", "/about", "/about/*", "/settings", "/settings/*"]
+    "run_worker_first": ["/api/*", "/og/*", "/scores", "/scores/*", "/leagues", "/leagues/*", "/stats", "/stats/*", "/league", "/league/*", "/team", "/team/*", "/leaders", "/leaders/*", "/player", "/player/*", "/game", "/game/*", "/replay", "/replay/*", "/bracket", "/bracket/*", "/search", "/search/*", "/welcome", "/welcome/*", "/about", "/about/*", "/settings", "/settings/*", "/tv", "/tv/*"]
   },
   // Fonts for the link-preview pictures, bundled as raw bytes.
   "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],

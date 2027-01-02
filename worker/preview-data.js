@@ -110,6 +110,7 @@ export function screenFacts(parts) {
     stats: L ? `${L.name} Stats` : 'Stats Leaders',
     leaders: L ? `${L.name} Leaders` : '',
     bracket: 'BracketZone',
+    tv: 'TV Guide: Sports on TV Today',
     scores: 'Scores', leagues: 'Leagues', search: 'Search', about: 'About', settings: 'Settings',
   }[name];
   if (!pick) return null;

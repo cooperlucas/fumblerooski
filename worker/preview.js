@@ -11,7 +11,7 @@ import { gameSvg, teamSvg, playerSvg } from './preview-svg.js';
 
 const HOME = 'https://fumblerooski.app';
 // First piece of every address the app answers to (src/App.jsx). Anything else is a file or the 404 page.
-export const APP_ROOTS = ['scores', 'leagues', 'stats', 'league', 'team', 'leaders', 'player', 'game', 'replay', 'bracket', 'search', 'welcome', 'about', 'settings'];
+export const APP_ROOTS = ['scores', 'leagues', 'stats', 'league', 'team', 'leaders', 'player', 'game', 'replay', 'bracket', 'search', 'welcome', 'about', 'settings', 'tv'];
 const ROOTS = new Set(APP_ROOTS);
 const partsOf = (path) => path.split('/').filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
 export const isAppPath = (path) => ROOTS.has(partsOf(path)[0]);
