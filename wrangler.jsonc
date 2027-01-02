@@ -1,4 +1,4 @@
-// Cloudflare deploy config. The app is the built dist/ folder; the small worker in worker/ only answers /api/* (alerts)
+// Cloudflare deploy config. The app is the built dist/ folder; the small worker in worker/ answers /api/* (alerts), /og/* (preview pictures) and the app's own addresses (previews)
 // and runs the alert check every minute. Everything else is served straight from the assets.
 {
   "name": "fumblerooski",
@@ -8,8 +8,10 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/og/*", "/scores", "/scores/*", "/leagues", "/leagues/*", "/stats", "/stats/*", "/league", "/league/*", "/team", "/team/*", "/leaders", "/leaders/*", "/player", "/player/*", "/game", "/game/*", "/replay", "/replay/*", "/bracket", "/bracket/*", "/search", "/search/*", "/welcome", "/welcome/*", "/about", "/about/*", "/settings", "/settings/*"]
   },
+  // Fonts for the link-preview pictures, bundled as raw bytes.
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
   "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [
     { "binding": "DB", "database_name": "fumblerooski", "database_id": "3b2066d1-b0fd-49d0-9ee8-bf2d9ec6e9cc" }

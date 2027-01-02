@@ -13,7 +13,7 @@ try {
     for (const k of KEEP) { const v = localStorage.getItem(k); if (v != null) carry[k] = v; }
     let packed = Object.keys(carry).length ? '?carry=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(carry))))) : '';
     if (packed.length > 6000) packed = ''; // never build an address too long to open
-    location.replace(`https://${HOME}/${packed}${location.hash}`);
+    location.replace(`https://${HOME}${location.pathname}${packed}${location.hash}`);
   } else {
     const q = new URLSearchParams(location.search);
     const packed = q.get('carry');

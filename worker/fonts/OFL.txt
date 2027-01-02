@@ -1,0 +1,3 @@
+RooskiDisplay, RooskiBold and RooskiText are static cuts of Archivo (Copyright 2020 The Archivo Project Authors,
+https://github.com/Omnibus-Type/Archivo), renamed and trimmed to Latin for the link-preview pictures.
+Licensed under the SIL Open Font License 1.1: https://openfontlicense.org

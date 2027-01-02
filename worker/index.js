@@ -1,6 +1,7 @@
 // Fumblerooski's one bit of server code: alerts for pinned teams (web push).
 // - /api/push/* takes subscriptions from the app (who to tell, about which teams, which kinds of alert).
 // - A cron every minute checks the games those teams are in and sends "started", "close late" and "final" alerts.
+// - App addresses (/game/..., /team/...) get the app's page with a preview for that game or team (preview.js).
 // Everything else is the static app, served straight from the built assets.
 import { buildPushHTTPRequest } from '@pushforge/builder';
 import { LEAGUE } from '../src/data/leagues.js';
@@ -9,6 +10,7 @@ import { rzStep, rzTable } from './redzone.js';
 import { ufcStep, ufcRankings } from './ufc.js';
 import { tlStep, tlTable } from './timelead.js';
 import { nhlStars } from './nhl.js';
+import { appPage, previewImage, isAppPath } from './preview.js';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports';
 // Push services we will send to (a subscription naming any other host is refused).
@@ -31,6 +33,10 @@ function setup(db) {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/og/') && (req.method === 'GET' || req.method === 'HEAD')) {
+      try { return await previewImage(req, env, ctx); } catch { return env.ASSETS.fetch(new Request(`${url.origin}/og.png`)); }
+    }
+    if (isAppPath(url.pathname) && (req.method === 'GET' || req.method === 'HEAD')) return appPage(req, env, ctx);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     if (url.pathname === '/api/push/health') {
       // Says which piece is missing, never the key itself.
@@ -181,7 +187,7 @@ export async function run(env) {
     const to = subs.filter((s) => JSON.parse(s.teams || '[]').some((k) => keys.includes(k)));
     for (const kind of due) {
       const t = alertText(kind, { away, home, awayScore: now2.away, homeScore: now2.home }, st.type?.shortDetail || '');
-      const msg = { ...t, url: `/#/game/${g.lg}/${g.gid}`, tag: `${g.gid}:${kind}`, topic: `g${g.gid}` };
+      const msg = { ...t, url: `/game/${g.lg}/${g.gid}`, tag: `${g.gid}:${kind}`, topic: `g${g.gid}` };
       const res = await Promise.allSettled(to.filter((s) => JSON.parse(s.kinds || '[]').includes(kind)).map((s) => push(env, s, msg)));
       log.push(`${g.gid} ${kind} -> ${res.map((r) => (r.status === 'fulfilled' ? r.value.status : String(r.reason?.message || r.reason).slice(0, 60))).join(',') || 'nobody'}`);
     }

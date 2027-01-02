@@ -5,9 +5,19 @@ import { isDemo, setDemo, demoLocked } from './data/store.js';
 import { liveColor } from './data/espn.js';
 import { useUfcRankings, ufcStanding, ufcTag } from './data/ufcRanks.js';
 
-/* ---------- navigation: plain hash routes so the phone's back button just works ---------- */
-// The demo-locked preview keeps its route in memory instead, since its host does not pass path-style hashes through.
+/* ---------- navigation: real addresses on the website, #/ routes in the iPhone app ---------- */
+// On the website every screen has its own address (/game/cfb/401769072), so a copied or shared link opens that screen
+// and shows that game's preview (the worker fills it in). The iPhone app (capacitor://) keeps #/ routes, and the
+// demo-locked preview keeps its route in memory, since its host does not pass path-style hashes through.
 const mem = { stack: [''], subs: new Set() };
+const PATHS = typeof window !== 'undefined' && !demoLocked && /^https?:$/.test(location.protocol);
+// An old #/ link (bookmarks, alerts, shared links from before) turns into the real address on arrival.
+if (PATHS && /^#\//.test(location.hash)) history.replaceState(null, '', '/' + location.hash.replace(/^#\/?/, '') + location.search);
+const here = () => (PATHS ? location.pathname.replace(/^\/+/, '') : location.hash.replace(/^#\/?/, ''));
+// The screen's address as a full link, for sharing and feedback.
+export const linkTo = (path) => `${location.origin}/${PATHS ? '' : '#/'}${path}`;
+export const currentPath = () => (demoLocked ? mem.stack[mem.stack.length - 1] : here());
+const moved = () => window.dispatchEvent(new Event('fr:route'));
 // Coming back to a screen (back button or swipe) should put it back the way it was: same filters, same scroll.
 // Going to a screen fresh starts it clean.
 let forward = false, wentBack = false;
@@ -36,21 +46,23 @@ export function useSticky(name, init) {
 export const saveScroll = (top) => { if (lastPath != null) bucket(lastPath).scroll = top; };
 export const savedScroll = (path) => sticky.get(path)?.scroll || 0;
 const tell = () => mem.subs.forEach((f) => f());
-export const go = (path) => { if (demoLocked) { mem.stack.push(path); tell(); } else { forward = true; location.hash = '#/' + path; } };
+export const go = (path) => { if (demoLocked) { mem.stack.push(path); tell(); } else if (PATHS) { history.pushState(null, '', '/' + path); moved(); } else { forward = true; location.hash = '#/' + path; } };
 // Swap the current screen for another without adding a history step (a toggle, not a trip): Back skips past it.
-export const swap = (path) => { if (demoLocked) { mem.stack[mem.stack.length - 1] = path; tell(); } else { forward = true; location.replace('#/' + path); } };
+export const swap = (path) => { if (demoLocked) { mem.stack[mem.stack.length - 1] = path; tell(); } else if (PATHS) { history.replaceState(null, '', '/' + path); moved(); } else { forward = true; location.replace('#/' + path); } };
 export const back = () => {
   if (demoLocked) { wentBack = true; if (mem.stack.length > 1) mem.stack.pop(); else mem.stack = ['']; tell(); }
   else if (history.length > 1) history.back(); else go('');
 };
 const split = (p) => p.split('/').filter(Boolean).map(decodeURIComponent);
 export function useRoute() {
-  const read = () => (demoLocked ? split(mem.stack[mem.stack.length - 1]) : split(location.hash.replace(/^#\/?/, '')));
+  const read = () => split(currentPath());
   const [parts, setParts] = React.useState(read);
   React.useEffect(() => {
     const on = () => setParts(read());
     if (demoLocked) { mem.subs.add(on); return () => mem.subs.delete(on); }
-    window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on);
+    const evs = PATHS ? ['popstate', 'fr:route'] : ['hashchange'];
+    evs.forEach((e) => window.addEventListener(e, on));
+    return () => evs.forEach((e) => window.removeEventListener(e, on));
   }, []);
   return parts;
 }

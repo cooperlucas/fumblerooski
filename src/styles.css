@@ -848,6 +848,10 @@ button.pick.date { cursor: pointer; }
 .board .bshare { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(12,17,36,.35); color: #fff; }
 .board .bcopied { position: absolute; right: 40px; white-space: nowrap; font-size: 11px; font-weight: 800; background: #0C1124; color: #fff; padding: 4px 8px; border-radius: 8px; }
 
+/* Share button in a team or player header */
+.teamhero .bshare { position: relative; flex: none; align-self: flex-start; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(12,17,36,.35); color: #fff; padding: 0; }
+.teamhero .bcopied { position: absolute; right: 40px; white-space: nowrap; font-size: 11px; font-weight: 800; background: #0C1124; color: #fff; padding: 4px 8px; border-radius: 8px; }
+
 /* Alerts settings */
 .alertcard .switch { flex: none; width: 46px; height: 28px; border-radius: 999px; background: var(--line3); position: relative; transition: background .15s; }
 .alertcard .switch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }

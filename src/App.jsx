@@ -11,7 +11,7 @@ import { chartColors, inkOn, brighten } from './data/colors.js';
 import { headlineGames, footballModes, freshFinal, isToday, MORNING_UNTIL } from './data/headlines.js';
 import { BracketPage, TourneyBar, BracketLinks, GameBracketLink, liveTourneys, leagueTourneys, Trophy, bracketHref } from './Bracket.jsx';
 import { TOURNEYS as TOURNEYS_ALL, tourneyFor } from './data/bracket.js';
-import { go, swap, useRoute, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine , sharedYear, Belt } from './ui.jsx';
+import { go, swap, useRoute, linkTo, currentPath, Blob, Ball, LgTag, H2, GameRow, Loading, Problem, Empty, Stamp, RootHeader, SubHeader, TabBar, DemoBar, statusLabel, fmtDate, fmtTime, shortTv, enterRoute, useSticky, saveScroll, savedScroll, shortEvent, GameNote, overflows, RankBlob, shortStatus, StarCut, Mascot, FitLine , sharedYear, Belt } from './ui.jsx';
 
 /* ---------- router ---------- */
 const ROOTS = new Set(['', 'scores', 'leagues', 'stats']);
@@ -67,6 +67,15 @@ export default function App() {
   else if (name === 'about') { title = 'About'; tab = 'leagues'; body = <About />; }
   else if (name === 'settings') { title = 'Settings'; tab = 'leagues'; body = <Settings />; }
   else { title = 'Not found'; body = <Empty>That page does not exist. <br /><button className="btn" onClick={() => go('')}>Go home</button></Empty>; }
+
+  // The tab's title follows the screen once the person moves around. The first screen keeps the title the server gave
+  // it (a game's score, a team's record), which is also what search engines read.
+  const firstPath = useRef(path);
+  useEffect(() => {
+    if (path === firstPath.current) return;
+    firstPath.current = null;
+    document.title = title && title !== 'Not found' ? `${title} · Fumblerooski` : 'Fumblerooski: Live Sports Scores With No Betting Odds';
+  }, [path, title]);
 
   // Team, game and search screens draw their own header (they know the title or own the search box).
   // The sticky header's and bottom dock's heights, for sticky bars and the page's bottom padding.
@@ -1485,6 +1494,7 @@ function TeamPage({ lg, id, season }) {
                 {smallDiv ? (confName && !isPast ? <p className="hrank"><span>{confName}</span></p> : null)
                   : !isPast && (topRank || pollRanks.length) ? <p className="hrank">{lower ? <span>{lower.poll.name}</span> : pollRanks.length ? <span>{pollRanks.map((x) => `${x.name} ${x.r}`).join(' · ')}</span> : null}</p> : null}
               </div>
+              <ShareLink path={`team/${lg}/${id}${isPast ? '/' + yr : ''}`} label="Share this team" />
             </div>
             <div className="teambar">
               <button className={'star' + (pinned ? ' on' : '')} aria-pressed={pinned} aria-label={pinned ? 'Unpin team' : 'Pin team'} onClick={() => toggleFav(t)}>
@@ -1762,6 +1772,7 @@ function PlayerPage({ lg, id, season: startYr = '' }) {
                 <p>{[p.posName || p.pos, seasonTeam?.full, picked && seasonTeam !== p.team ? '' : p.cls].filter(Boolean).join(' · ')}</p>
                 <p style={{ fontWeight: 600 }}>{[p.ht, p.wt, p.from].filter(Boolean).join(' · ')}</p>
               </div>
+              <ShareLink path={`player/${lg}/${id}`} label="Share this player" />
             </div>
             {seasonTeam ? <div style={{ display: 'flex', marginTop: 12 }}><button className="btn" style={{ flex: 1 }} onClick={() => go(`team/${lg}/${seasonTeam.id}`)}><Blob team={seasonTeam} size={28} /> {seasonTeam.full}</button></div> : null}
             {d.other ? (
@@ -4013,7 +4024,7 @@ function AlertSettings() {
 }
 // A feedback email with the screen they were on and their device filled in, so a bug report says where it happened.
 function feedbackHref() {
-  const from = location.hash.replace(/^#\/?/, '') || 'scores';
+  const from = currentPath() || 'scores';
   const body = `\n\n\n---\nFumblerooski ${APP_VERSION} · ${from}\n${navigator.userAgent}`;
   return `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent('Fumblerooski feedback')}&body=${encodeURIComponent(body)}`;
 }
@@ -4263,26 +4274,27 @@ function ChartHold({ game, what, card }) {
   return <img ref={ref} className="holdimg" src={src || BLANK} alt="" draggable={false} style={box || { display: 'none' }} onClick={pass} />;
 }
 
-/* ---------- Share a game ---------- */
-// The phone's share sheet with a link straight to this game (copied instead where there is no share sheet).
-function ShareGame({ g, lg }) {
+/* ---------- Share a link ---------- */
+// The phone's share sheet with a link straight to this screen (copied instead where there is no share sheet).
+// Just the link: the preview card (score, team, player) is drawn by the worker for that address.
+function ShareLink({ path, label }) {
   const [copied, setCopied] = useState(false);
-  // Just the link: the preview shows the app's card.
   const share = async (e) => {
     e.stopPropagation();
-    const url = `${location.origin}/#/game/${lg}/${g.id}`;
+    const url = linkTo(path);
     try {
       if (navigator.share) { await navigator.share({ url }); return; }
     } catch (err) { if (err?.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* nothing to do */ }
   };
   return (
-    <button className="bshare" onClick={share} aria-label={g.fight ? 'Share this fight' : 'Share this game'}>
+    <button className="bshare" onClick={share} aria-label={label}>
       {copied ? <span className="bcopied">Link copied</span> : null}
       <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" /><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" /></svg>
     </button>
   );
 }
+const ShareGame = ({ g, lg }) => <ShareLink path={`game/${lg}/${g.id}`} label={g.fight ? 'Share this fight' : 'Share this game'} />;
 
 /* ---------- First open: pick your teams ---------- */
 // A new visitor lands here once (from Scores) to pin a few teams, so Your Teams means something from the first visit.

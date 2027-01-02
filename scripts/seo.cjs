@@ -1,5 +1,5 @@
-// Search-engine pages. The app itself is one JavaScript page with #/ addresses, which search engines read poorly, so
-// these are plain HTML pages, each answering one thing people search for, each pointing into the app.
+// Search-engine pages. The app itself is one JavaScript page (its screens have real addresses, but their content is drawn
+// by script), so these are plain HTML pages, each answering one thing people search for, each pointing into the app.
 // Run: node scripts/seo.cjs  (writes public/<slug>/index.html, public/404.html, public/sitemap.xml, public/robots.txt)
 const fs = require('fs');
 const path = require('path');
@@ -42,7 +42,7 @@ const PAGES = [
       ['Does it have D-II and D-III standings?', 'Yes. College football standings can be switched between FBS, FCS, Division II and Division III.'],
       ['Can I filter by conference?', 'Yes. The games filter lists each division\'s conferences.'],
     ],
-    open: '/#/league/cfb',
+    open: '/league/cfb',
     cta: 'See college football scores',
   },
   {
@@ -165,7 +165,10 @@ fs.writeFileSync(path.join(pub, '404.html'), `${head('Page not found', 'That pag
 </html>
 `);
 
-const urls = [['/', '1.0', 'daily'], ...PAGES.map((p) => [`/${p.slug}/`, '0.8', 'monthly']), ['/privacy', '0.3', 'yearly']];
+// Each league's scores and standings screens have their own address and title too (the worker sets them).
+const LGS = ['nfl', 'cfb', 'nba', 'ncaam', 'ncaaw', 'mlb', 'nhl', 'epl', 'mls', 'wnba', 'ufc'];
+const urls = [['/', '1.0', 'daily'], ...PAGES.map((p) => [`/${p.slug}/`, '0.8', 'monthly']),
+  ...LGS.flatMap((l) => [[`/league/${l}`, '0.7', 'daily'], ...(l === 'ufc' ? [] : [[`/league/${l}/standings`, '0.6', 'daily']])]), ['/privacy', '0.3', 'yearly']];
 fs.writeFileSync(path.join(pub, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map(([u, pr, f]) => `  <url><loc>${SITE}${u}</loc><lastmod>${today}</lastmod><changefreq>${f}</changefreq><priority>${pr}</priority></url>`).join('\n')}
