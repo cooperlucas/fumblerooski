@@ -32,6 +32,16 @@ function channelOf(g, { streaming, local }) {
   return null;
 }
 
+// The whole day's board as one picture (every national TV game, like a listings page), drawn by the worker, shown in
+// the same picture sheet as a held card: Copy, Share, or press and hold to save.
+const SITE = /^https?:$/.test(location.protocol) ? '' : 'https://fumblerooski.app'; // the iPhone app asks the website
+function boardPicture(day) {
+  window.dispatchEvent(new CustomEvent('fr:picture', { detail: {
+    name: `tv-guide-${day}`,
+    make: async () => { const r = await fetch(`${SITE}/og/tvgrid/all/${day}.png`); if (!r.ok || !/image/.test(r.headers.get('content-type') || '')) throw new Error(String(r.status)); return r.blob(); },
+  } }));
+}
+
 export default function TvGuide({ day: dayParam }) {
   const prefs = useLeaguePrefs();
   const today = ymd(new Date());
@@ -106,6 +116,9 @@ export default function TvGuide({ day: dayParam }) {
         <button className="chipb" aria-pressed={local} onClick={() => setLocal((v) => !v)}>Local TV</button>
         <span className="tvnote">All times {new Intl.DateTimeFormat([], { timeZoneName: 'short' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value || 'local'}</span>
         {/* The link names the day, so it shows that day's lineup whenever it's opened. */}
+        <button className="bshare" aria-label="Picture of the whole board" onClick={() => boardPicture(day)}>
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="M21 16.5 15.5 11 6 19.5" /></svg>
+        </button>
         <ShareLink path={`tv/${day}`} label="Share this TV guide" />
       </div>
       {q.loading && !q.data ? <Loading rows={6} />

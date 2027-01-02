@@ -166,3 +166,89 @@ export function tvSvg(t) {
   if (!rows.length) body += txt(W / 2, 320, 'TV GUIDE', F.display, 80, INK, 'middle');
   return frame(body, { league: 'Sports on TV', leagueColor: GOLD, foot: t.more ? `+ ${t.more} more games on national TV, by network and time` : 'Every game by network and time' });
 }
+
+// The full board: every national TV game of the day on a network-by-time grid, like a cable listings page.
+// grid: { label, games: [{ t, lg, league, leagueColor, net, state, neutral, away, home }] }
+const RUN = { cfb: 210, nfl: 195, nba: 150, wnba: 120, ncaam: 120, ncaaw: 120, nhl: 150, mlb: 180, epl: 115, mls: 115 };
+const NET_ORDER = ['ABC', 'CBS', 'FOX', 'NBC', 'ESPN', 'ESPN2', 'ESPNU', 'ESPNEWS', 'FS1', 'FS2', 'TNT', 'TBS', 'truTV', 'BTN', 'SECN', 'ACCN', 'CBSSN', 'NFL Net', 'NBA TV', 'NHL Net', 'MLB Net', 'USA', 'CW', 'ION'];
+const etTime = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+export function tvGridSvg(grid, now = Date.now()) {
+  const SLOT = 64, LAB = 150, PAD = 40, LANEH = 66, HEAD = 146, TIMES = 44, FOOT = 104;
+  const items = (grid.games || []).map((g) => {
+    let stop = g.t + (RUN[g.lg] || 150) * 60000;
+    if (g.state === 'in') stop = Math.max(stop, now + 15 * 60000);
+    return { ...g, stop };
+  }).sort((a, b) => a.t - b.t);
+  if (!items.length) return tvSvg({ label: grid.label, rows: [], more: 0 });
+  const t0 = Math.floor(Math.min(...items.map((x) => x.t)) / 1800000) * 1800000;
+  const t1 = Math.ceil(Math.max(...items.map((x) => x.stop)) / 1800000) * 1800000;
+  const px = SLOT / 30 / 60000; // pixels per millisecond
+  const byNet = new Map();
+  for (const x of items) { if (!byNet.has(x.net)) byNet.set(x.net, []); byNet.get(x.net).push(x); }
+  const rank = (n) => { const i = NET_ORDER.findIndex((o) => o.toLowerCase() === n.toLowerCase()); return i < 0 ? 500 : i; };
+  const rows = [...byNet.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || b[1].length - a[1].length).map(([net, list]) => {
+    const ends = [];
+    for (const x of list) { let l = ends.findIndex((e) => e <= x.t); if (l < 0) { l = ends.length; ends.push(0); } ends[l] = x.stop; x.lane = l; }
+    return { net, list, lanes: ends.length };
+  });
+  const gridW = ((t1 - t0) * px), w = Math.round(PAD * 2 + LAB + gridW);
+  const rowsH = rows.reduce((n, r) => n + r.lanes * LANEH + 8, 0);
+  const h = HEAD + TIMES + rowsH + FOOT;
+  const gx = PAD + LAB, gy = HEAD + TIMES;
+  let o = '';
+  // Half-hour columns and their times
+  for (let s = t0, i = 0; s < t1; s += 1800000, i++) {
+    const x = gx + (s - t0) * px;
+    o += `<rect x="${x}" y="${HEAD}" width="1" height="${TIMES + rowsH}" fill="${FAINT}"/>`;
+    const [hm, ap] = etTime.format(new Date(s)).split(' ');
+    o += txt(x + 7, HEAD + 17, hm, F.bold, 17, INK) + txt(x + 7, HEAD + 34, ap || '', F.bold, 12, DIM);
+  }
+  o += `<rect x="${PAD}" y="${HEAD + TIMES - 2}" width="${LAB + gridW}" height="2" fill="${FAINT}"/>`;
+  let y = gy;
+  rows.forEach((r, ri) => {
+    const rh = r.lanes * LANEH + 8;
+    if (ri % 2 === 0) o += `<rect x="${gx}" y="${y}" width="${gridW}" height="${rh}" fill="#FFFFFF" opacity="0.025"/>`;
+    o += `<rect x="${PAD}" y="${y + 3}" width="${LAB - 10}" height="${rh - 6}" rx="10" fill="#211912"/>`;
+    const nf = fit(r.net, F.display, LAB - 30, 26, 14);
+    o += txt(PAD + (LAB - 10) / 2, y + rh / 2 + nf.size * 0.36, nf.text, F.display, nf.size, INK, 'middle');
+    for (const x of r.list) {
+      const bx = gx + (x.t - t0) * px + 2, bw = Math.max(20, (x.stop - x.t) * px - 4), by = y + 4 + x.lane * LANEH, bh = LANEH - 6;
+      const half = bh / 2, id = `b${ri}_${x.lane}_${Math.round(bx)}`;
+      const ac = glow(x.away.color, x.away.alt), hc = glow(x.home.color, x.home.alt);
+      const done = x.state === 'post';
+      o += `<clipPath id="${id}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="9"/></clipPath><g clip-path="url(#${id})"${done ? ' opacity="0.72"' : ''}>`;
+      o += `<rect x="${bx}" y="${by}" width="${bw}" height="${half}" fill="${ac}"/><rect x="${bx}" y="${by + half}" width="${bw}" height="${half}" fill="${hc}"/>`;
+      o += `<rect x="${bx}" y="${by}" width="6" height="${bh}" fill="${x.leagueColor || GOLD}"/>`;
+      const line = (s, top, word) => {
+        const c = top ? ac : hc, ink = lum(c) > 0.33 ? '#0C1124' : '#FFFFFF';
+        let tx = bx + 14; const base = by + (top ? 0 : half) + half / 2 + 7;
+        const sc = x.state === 'pre' ? '' : String(s.score ?? '');
+        const scW = sc ? textWidth(sc, F.display, 20) + 12 : 0;
+        if (word) { o += txt(tx, base - 1, word, F.text, 13, ink, 'start', ' opacity="0.8"'); tx += textWidth(word, F.text, 13) + 6; }
+        if (s.rank) { const rw = textWidth(String(s.rank), F.bold, 14) + 8; o += `<rect x="${tx}" y="${base - 15}" width="${rw}" height="19" rx="4" fill="#0C1124" opacity="0.6"/>`; o += txt(tx + rw / 2, base - 1, String(s.rank), F.bold, 14, GOLD, 'middle'); tx += rw + 6; }
+        const room = bx + bw - 10 - scW - tx;
+        if (room > 14) { const nm = textWidth(s.name, F.bold, 19) <= room ? s.name : s.abbr || s.name; o += fitTxt(tx, base, nm, F.bold, room, 19, ink, 'start', 12); }
+        if (sc) o += txt(bx + bw - 10, base + 1, sc, F.display, 20, ink, 'end');
+      };
+      line(x.away, true);
+      line(x.home, false, x.neutral ? 'vs' : 'at');
+      o += '</g>';
+      if (x.state === 'in') o += `<circle cx="${bx + bw - 8}" cy="${by + 8}" r="5" fill="${LIVE}" stroke="#15100C" stroke-width="2"/>`;
+    }
+    y += rh;
+  });
+  // A now line while the day is on
+  if (now > t0 && now < t1) { const nx = gx + (now - t0) * px; o += `<rect x="${nx - 1.5}" y="${HEAD}" width="3" height="${TIMES + rowsH}" fill="${LIVE}"/>`; }
+  const mark = 'FUMBLEROOSKI', markW = textWidth(mark, F.display, 34);
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+<rect width="${w}" height="${h}" fill="${BG}"/>
+<rect x="0" y="0" width="${w}" height="8" fill="#22D3D6"/><rect x="0" y="14" width="${w}" height="4" fill="${INK}" opacity="0.85"/><rect x="0" y="24" width="${w}" height="4" fill="#8B5CF6"/>
+${txt(PAD, 100, 'SPORTS ON TV', F.display, 44, GOLD, 'start', ' letter-spacing="1"')}
+${txt(w - PAD, 100, `${String(grid.label || '').toUpperCase()} · ALL TIMES ET`, F.display, 30, INK, 'end', ' letter-spacing="1"')}
+${o}
+<rect x="${PAD}" y="${h - FOOT + 22}" width="${w - PAD * 2}" height="2" fill="${FAINT}"/>
+${txt(PAD, h - 34, `${items.length} games on national TV · fumblerooski.app/tv`, F.text, 26, DIM)}
+<svg x="${w - PAD - markW - 88}" y="${h - 78}" width="74" height="58" viewBox="0 0 64 50">${MASCOT}</svg>
+${txt(w - PAD, h - 32, mark, F.display, 34, INK, 'end', ' letter-spacing="0.5"')}
+</svg>`;
+}

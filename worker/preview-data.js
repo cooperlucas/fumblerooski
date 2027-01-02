@@ -119,7 +119,7 @@ export function screenFacts(parts) {
 }
 
 // A day's TV guide (/tv/20270102): the marquee games on national TV that day, for the link's title and picture.
-const NET = { 'SEC Network': 'SECN', 'ACC Network': 'ACCN', 'CBS Sports Network': 'CBSSN', 'Big Ten Network': 'BTN', 'NFL Network': 'NFL Net', 'NHL Network': 'NHL Net', 'MLB Network': 'MLB Net', 'USA Network': 'USA', 'The CW': 'CW', Fox: 'FOX' };
+const NET = { 'SEC Network': 'SECN', 'ACC Network': 'ACCN', 'CBS Sports Network': 'CBSSN', 'Big Ten Network': 'BTN', 'NFL Network': 'NFL Net', 'NHL Network': 'NHL Net', 'MLB Network': 'MLB Net', 'USA Network': 'USA', 'USA Net': 'USA', 'The CW': 'CW', Fox: 'FOX' };
 const STREAM = /\+$|^(Peacock|Prime Video|Netflix|Apple TV|Max|HBO Max|YouTube|DAZN|HBCU Go)$/i;
 const BIG = new Set(['ABC', 'CBS', 'FOX', 'NBC']), CABLE = new Set(['ESPN', 'ESPN2', 'TNT', 'TBS', 'truTV', 'FS1']);
 const etDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: ET, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d).replace(/-/g, '');
@@ -158,5 +158,7 @@ export async function tvFacts(dayIn, get) {
     description: games.length ? `${games.length} games on national TV across ${nets.size} networks${headline.length ? `, including ${headline.join(' and ')}` : ''}. The full grid by network on Fumblerooski. No betting odds.` : 'The day\'s games by network and time on Fumblerooski. No betting odds.',
     alt: `Sports on TV, ${label}`,
     pic: { label, rows: top.map((g) => ({ ...g, time: g.state === 'pre' ? (g.timeKnown ? timeFmt.format(new Date(g.date)) : 'TBD') : g.state === 'in' ? 'LIVE' : 'FINAL' })), more: Math.max(0, games.length - top.length) },
+    // Every game with a set time, for the full-board picture.
+    grid: { label, games: games.filter((g) => g.timeKnown && Number.isFinite(Date.parse(g.date))).map(({ weight, status, timeKnown, date, ...g }) => ({ ...g, t: Date.parse(date) })) },
   };
 }

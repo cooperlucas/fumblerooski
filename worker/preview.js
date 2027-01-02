@@ -7,7 +7,7 @@ import fontDisplay from './fonts/RooskiDisplay.ttf';
 import fontBold from './fonts/RooskiBold.ttf';
 import fontText from './fonts/RooskiText.ttf';
 import { gameFacts, teamFacts, playerFacts, tvFacts, screenFacts } from './preview-data.js';
-import { gameSvg, teamSvg, playerSvg, tvSvg } from './preview-svg.js';
+import { gameSvg, teamSvg, playerSvg, tvSvg, tvGridSvg } from './preview-svg.js';
 
 const HOME = 'https://fumblerooski.app';
 // First piece of every address the app answers to (src/App.jsx). Anything else is a file or the 404 page.
@@ -30,7 +30,7 @@ async function factsFor(parts, ctx) {
   if (name === 'tv') { id = /^\d{8}$/.test(lg || '') ? lg : tvToday(); lg = 'all'; } // /tv is today's guide, /tv/20270102 that day's
   const kind = name === 'game' || name === 'replay' ? 'game' : name === 'team' ? 'team' : name === 'player' ? 'player' : name === 'tv' ? 'tv' : null;
   if (!kind || !lg || !id) return screenFacts(parts);
-  const key = new Request(`${HOME}/__facts/v1/${kind}/${lg}/${id}`);
+  const key = new Request(`${HOME}/__facts/v2/${kind}/${lg}/${id}`);
   const cache = caches.default;
   const hit = await cache.match(key);
   if (hit) return hit.json();
@@ -107,7 +107,7 @@ async function inlineImage(href, w, h) {
 
 export async function previewImage(req, env, ctx) {
   const url = new URL(req.url);
-  const m = /^\/og\/(game|team|player|tv)\/([a-z0-9]+)\/([^/]+)\.png$/.exec(url.pathname);
+  const m = /^\/og\/(game|team|player|tv|tvgrid)\/([a-z0-9]+)\/([^/]+)\.png$/.exec(url.pathname);
   if (!m) return new Response('Not found', { status: 404 });
   const cache = caches.default;
   const key = new Request(url.toString());
@@ -116,8 +116,9 @@ export async function previewImage(req, env, ctx) {
   const [, kind, lg, rawId] = m;
   const id = decodeURIComponent(rawId);
   let f = null;
-  try { f = await within(factsFor(kind === 'tv' ? ['tv', id] : [kind, lg, id], ctx), 6000); } catch { /* falls back below */ }
+  try { f = await within(factsFor(kind === 'tv' || kind === 'tvgrid' ? ['tv', id] : [kind, lg, id], ctx), 6000); } catch { /* falls back below */ }
   if (!f?.pic) return env.ASSETS.fetch(new Request(`${url.origin}/og.png`));
+  if (kind === 'tvgrid') return f.grid ? drawn(tvGridSvg(f.grid), url, ctx, cache, key, 0) : env.ASSETS.fetch(new Request(`${url.origin}/og.png`));
   const p = { ...f.pic };
   if (kind === 'game') {
     const [al, hl] = await Promise.all([inlineImage(p.away.logoUrl, 300, 300), inlineImage(p.home.logoUrl, 300, 300)]);
@@ -125,13 +126,18 @@ export async function previewImage(req, env, ctx) {
   } else if (kind === 'team') p.logo = await inlineImage(p.logoUrl, 400, 400);
   else if (kind === 'player') { [p.photo, p.logo] = await Promise.all([inlineImage(p.photoUrl, 580, 420), inlineImage(p.logoUrl, 120, 120)]); }
   const svg = kind === 'game' ? gameSvg(p) : kind === 'team' ? teamSvg(p) : kind === 'tv' ? tvSvg(p) : playerSvg(p);
+  return drawn(svg, url, ctx, cache, key, 1200);
+}
+
+// SVG to PNG (at its own size, or scaled to a width), kept at the edge. A tagged address never changes what it shows;
+// an untagged one is redrawn every few minutes.
+async function drawn(svg, url, ctx, cache, key, width) {
   wasmReady = wasmReady || initWasm(resvgWasm).catch((e) => { wasmReady = null; throw e; });
   await wasmReady;
-  const r = new Resvg(svg, { font: { fontBuffers: fonts(), loadSystemFonts: false, defaultFontFamily: 'RooskiText' }, fitTo: { mode: 'width', value: 1200 } });
+  const r = new Resvg(svg, { font: { fontBuffers: fonts(), loadSystemFonts: false, defaultFontFamily: 'RooskiText' }, ...(width ? { fitTo: { mode: 'width', value: width } } : {}) });
   const png = r.render().asPng();
   r.free?.();
-  // A tagged address never changes what it shows; an untagged one is redrawn every few minutes.
-  const res = new Response(png, { headers: { 'content-type': 'image/png', 'cache-control': url.searchParams.get('v') ? 'public, max-age=604800, immutable' : 'public, max-age=300' } });
+  const res = new Response(png, { headers: { 'content-type': 'image/png', 'access-control-allow-origin': '*', 'cache-control': url.searchParams.get('v') ? 'public, max-age=604800, immutable' : 'public, max-age=300' } });
   ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }

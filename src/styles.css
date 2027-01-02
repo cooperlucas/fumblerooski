@@ -1129,6 +1129,7 @@ button.pick.date { cursor: pointer; }
    network names and the times stay pinned. */
 .tvpage .tvopts { margin-top: 2px; align-items: center; }
 .tvpage .tvopts .chipb { min-height: 34px; }
+.tvopts .bshare + .bshare { margin-left: -2px; }
 .tvopts .bshare { position: relative; flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line3); background: var(--panel); color: var(--ink); padding: 0; }
 .tvopts .bcopied { position: absolute; right: 40px; white-space: nowrap; font-size: 11px; font-weight: 800; background: var(--ink); color: var(--bg); padding: 4px 8px; border-radius: 8px; }
 .tvnote { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--dim); white-space: nowrap; padding-left: 8px; }

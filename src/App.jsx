@@ -152,6 +152,16 @@ function HoldSheet() {
       document.removeEventListener('touchcancel', up); window.removeEventListener('scroll', cancel, { capture: true }); document.removeEventListener('click', click, true);
     };
   }, []);
+  // Other screens can open the sheet with a picture of their own (the TV Guide's full board): fr:picture { name, make }.
+  useEffect(() => {
+    const on = async (e) => {
+      const { name, make } = e.detail || {};
+      setSt({ src: null, blob: null, name: name || 'fumblerooski' });
+      try { const blob = await make(); setSt((o) => (o ? { ...o, blob, src: URL.createObjectURL(blob) } : o)); } catch { setSt((o) => (o ? { ...o, failed: true } : o)); }
+    };
+    window.addEventListener('fr:picture', on);
+    return () => window.removeEventListener('fr:picture', on);
+  }, []);
   useEffect(() => () => { if (st?.src) URL.revokeObjectURL(st.src); }, [st?.src]);
   const [note, setNote] = useState('');
   if (!st) return null;
