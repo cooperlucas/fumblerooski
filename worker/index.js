@@ -10,7 +10,7 @@ import { rzStep, rzTable } from './redzone.js';
 import { ufcStep, ufcRankings } from './ufc.js';
 import { tlStep, tlTable } from './timelead.js';
 import { nhlStars } from './nhl.js';
-import { appPage, previewImage, isAppPath } from './preview.js';
+import { appPage, previewImage, isAppPath, warmTv } from './preview.js';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports';
 // Push services we will send to (a subscription naming any other host is refused).
@@ -88,6 +88,8 @@ export default {
     else if (env.DB) ctx.waitUntil(ufcStep(env).catch(() => {}));
     // Every minute: time leading across the season (a few days of listings, a few games' plays; lighter beside the red zone).
     if (env.DB) ctx.waitUntil(tlStep(env, new Date(event?.scheduledTime || Date.now()).getUTCMinutes() % 2 === 0 ? { list: 3, read: 6 } : { list: 4, read: 10 }).catch(() => {}));
+    // Every five minutes: today's TV guide, ready for a shared /tv link's preview.
+    if (env.DB && new Date(event?.scheduledTime || Date.now()).getUTCMinutes() % 5 === 1) ctx.waitUntil(setup(env.DB).then(() => warmTv(env)).catch(() => {}));
     if (!env.DB || !env.VAPID_PRIVATE_KEY) return;
     ctx.waitUntil(run(env));
   },

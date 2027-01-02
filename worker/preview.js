@@ -25,7 +25,20 @@ const tvToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_
 const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
 
 // The facts for an address, kept a little while at the edge (a live game for 30 seconds, a final for an hour).
-async function factsFor(parts, ctx) {
+// Today's TV guide takes ten scoreboards to put together, slower than a link preview waits, so the cron keeps a copy.
+export async function warmTv(env) {
+  const day = tvToday();
+  const f = await tvFacts(day, getJSON);
+  if (f) await env.DB.prepare('INSERT OR REPLACE INTO kv (k, v, at) VALUES (?, ?, ?)').bind(`tv:${day}`, JSON.stringify(f), Date.now()).run();
+}
+async function keptTv(env, day) {
+  try {
+    const row = await env.DB?.prepare('SELECT v, at FROM kv WHERE k = ?').bind(`tv:${day}`).first();
+    return row && Date.now() - row.at < 12 * 60000 ? JSON.parse(row.v) : null;
+  } catch { return null; }
+}
+
+async function factsFor(parts, ctx, env) {
   let [name, lg, id] = parts;
   if (name === 'tv') { id = /^\d{8}$/.test(lg || '') ? lg : tvToday(); lg = 'all'; } // /tv is today's guide, /tv/20270102 that day's
   const kind = name === 'game' || name === 'replay' ? 'game' : name === 'team' ? 'team' : name === 'player' ? 'player' : name === 'tv' ? 'tv' : null;
@@ -34,7 +47,7 @@ async function factsFor(parts, ctx) {
   const cache = caches.default;
   const hit = await cache.match(key);
   if (hit) return hit.json();
-  const f = kind === 'tv' ? await tvFacts(id, getJSON) : await ({ game: gameFacts, team: teamFacts, player: playerFacts })[kind](lg, id, getJSON);
+  const f = kind === 'tv' ? ((await keptTv(env, id)) || await tvFacts(id, getJSON)) : await ({ game: gameFacts, team: teamFacts, player: playerFacts })[kind](lg, id, getJSON);
   if (f) {
     const ttl = kind === 'game' ? (f.state === 'in' ? 30 : f.state === 'pre' ? 300 : 3600) : kind === 'tv' ? 600 : kind === 'team' ? 1800 : 21600;
     ctx.waitUntil(cache.put(key, new Response(JSON.stringify(f), { headers: { 'content-type': 'application/json', 'cache-control': `max-age=${ttl}` } })));
@@ -53,7 +66,7 @@ export async function appPage(req, env, ctx) {
   const url = new URL(req.url);
   const parts = partsOf(url.pathname);
   let f = null;
-  try { f = await within(factsFor(parts, ctx), parts[0] === 'tv' ? 4000 : 2500); } catch { /* the page still opens, with the generic preview */ }
+  try { f = await within(factsFor(parts, ctx, env), parts[0] === 'tv' ? 4000 : 2500); } catch { /* the page still opens, with the generic preview */ }
   const page = await env.ASSETS.fetch(new Request(`${url.origin}/`, { headers: { accept: 'text/html' } }));
   const canonical = HOME + url.pathname.replace(/\/+$/, '');
   const pic = f && f.kind !== 'screen' ? `${HOME}/og/${f.kind}/${f.lg}/${encodeURIComponent(f.id)}.png?v=${tagOf(f.key)}` : null;
@@ -116,7 +129,7 @@ export async function previewImage(req, env, ctx) {
   const [, kind, lg, rawId] = m;
   const id = decodeURIComponent(rawId);
   let f = null;
-  try { f = await within(factsFor(kind === 'tv' || kind === 'tvgrid' ? ['tv', id] : [kind, lg, id], ctx), 6000); } catch { /* falls back below */ }
+  try { f = await within(factsFor(kind === 'tv' || kind === 'tvgrid' ? ['tv', id] : [kind, lg, id], ctx, env), 6000); } catch { /* falls back below */ }
   if (!f?.pic) return env.ASSETS.fetch(new Request(`${url.origin}/og.png`));
   if (kind === 'tvgrid') {
     if (!f.grid) return env.ASSETS.fetch(new Request(`${url.origin}/og.png`));
