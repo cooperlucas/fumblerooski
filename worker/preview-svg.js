@@ -172,7 +172,7 @@ export function tvSvg(t) {
 const RUN = { cfb: 210, nfl: 195, nba: 150, wnba: 120, ncaam: 120, ncaaw: 120, nhl: 150, mlb: 180, epl: 115, mls: 115 };
 const NET_ORDER = ['ABC', 'CBS', 'FOX', 'NBC', 'ESPN', 'ESPN2', 'ESPNU', 'ESPNEWS', 'FS1', 'FS2', 'TNT', 'TBS', 'truTV', 'BTN', 'SECN', 'ACCN', 'CBSSN', 'NFL Net', 'NBA TV', 'NHL Net', 'MLB Net', 'USA', 'CW', 'ION'];
 const etTime = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
-export function tvGridSvg(grid, now = Date.now()) {
+export function tvGridSvg(grid, now = Date.now(), favs = new Set()) {
   const SLOT = 64, LAB = 150, PAD = 40, LANEH = 66, HEAD = 146, TIMES = 44, FOOT = 104;
   const items = (grid.games || []).map((g) => {
     let stop = g.t + (RUN[g.lg] || 150) * 60000;
@@ -216,6 +216,8 @@ export function tvGridSvg(grid, now = Date.now()) {
       const half = bh / 2, id = `b${ri}_${x.lane}_${Math.round(bx)}`;
       const ac = glow(x.away.color, x.away.alt), hc = glow(x.home.color, x.home.alt);
       const done = x.state === 'post';
+      const fav = (s) => !!s.id && favs.has(`${x.lg}:${s.id}`);
+      const mine = fav(x.away) || fav(x.home);
       o += `<clipPath id="${id}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="9"/></clipPath><g clip-path="url(#${id})"${done ? ' opacity="0.72"' : ''}>`;
       o += `<rect x="${bx}" y="${by}" width="${bw}" height="${half}" fill="${ac}"/><rect x="${bx}" y="${by + half}" width="${bw}" height="${half}" fill="${hc}"/>`;
       o += `<rect x="${bx}" y="${by}" width="6" height="${bh}" fill="${x.leagueColor || GOLD}"/>`;
@@ -225,6 +227,7 @@ export function tvGridSvg(grid, now = Date.now()) {
         const sc = x.state === 'pre' ? '' : String(s.score ?? '');
         const scW = sc ? textWidth(sc, F.display, 20) + 12 : 0;
         if (word) { o += txt(tx, base - 1, word, F.text, 13, ink, 'start', ' opacity="0.8"'); tx += textWidth(word, F.text, 13) + 6; }
+        if (fav(s)) { o += `<path transform="translate(${tx} ${base - 16}) scale(0.75)" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="${GOLD}" stroke="#0C1124" stroke-width="1.6" stroke-linejoin="round"/>`; tx += 22; }
         if (s.rank) { const rw = textWidth(String(s.rank), F.bold, 14) + 8; o += `<rect x="${tx}" y="${base - 15}" width="${rw}" height="19" rx="4" fill="#0C1124" opacity="0.6"/>`; o += txt(tx + rw / 2, base - 1, String(s.rank), F.bold, 14, GOLD, 'middle'); tx += rw + 6; }
         const room = bx + bw - 10 - scW - tx;
         if (room > 14) { const nm = textWidth(s.name, F.bold, 19) <= room ? s.name : s.abbr || s.name; o += fitTxt(tx, base, nm, F.bold, room, 19, ink, 'start', 12); }
@@ -233,6 +236,7 @@ export function tvGridSvg(grid, now = Date.now()) {
       line(x.away, true);
       line(x.home, false, x.neutral ? 'vs' : 'at');
       o += '</g>';
+      if (mine) o += `<rect x="${bx - 1}" y="${by - 1}" width="${bw + 2}" height="${bh + 2}" rx="10" fill="none" stroke="${GOLD}" stroke-width="3"/>`;
       if (x.state === 'in') o += `<circle cx="${bx + bw - 8}" cy="${by + 8}" r="5" fill="${LIVE}" stroke="#15100C" stroke-width="2"/>`;
     }
     y += rh;

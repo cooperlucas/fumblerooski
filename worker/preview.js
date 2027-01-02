@@ -43,7 +43,7 @@ async function factsFor(parts, ctx, env) {
   if (name === 'tv') { id = /^\d{8}$/.test(lg || '') ? lg : tvToday(); lg = 'all'; } // /tv is today's guide, /tv/20270102 that day's
   const kind = name === 'game' || name === 'replay' ? 'game' : name === 'team' ? 'team' : name === 'player' ? 'player' : name === 'tv' ? 'tv' : null;
   if (!kind || !lg || !id) return screenFacts(parts);
-  const key = new Request(`${HOME}/__facts/v2/${kind}/${lg}/${id}`);
+  const key = new Request(`${HOME}/__facts/v3/${kind}/${lg}/${id}`);
   const cache = caches.default;
   const hit = await cache.match(key);
   if (hit) return hit.json();
@@ -136,7 +136,9 @@ export async function previewImage(req, env, ctx) {
     // ?lg=cfb,nfl: only those leagues (the person's shown leagues in the app)
     const only = (url.searchParams.get('lg') || '').split(',').filter(Boolean);
     const grid = only.length ? { ...f.grid, games: f.grid.games.filter((g) => only.includes(g.lg)) } : f.grid;
-    return drawn(tvGridSvg(grid), url, ctx, cache, key, 0);
+    // ?fav=cfb:194,nfl:30: the person's pinned teams, starred
+    const favs = new Set((url.searchParams.get('fav') || '').split(',').filter(Boolean));
+    return drawn(tvGridSvg(grid, Date.now(), favs), url, ctx, cache, key, 0);
   }
   const p = { ...f.pic };
   if (kind === 'game') {

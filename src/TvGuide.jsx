@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LEAGUE } from './data/leagues.js';
 import { getScoreboard, liveColor } from './data/espn.js';
-import { useQuery, boardRefresh, useLeaguePrefs, shownLeagues } from './data/store.js';
+import { useQuery, boardRefresh, useLeaguePrefs, shownLeagues, useFavs, favKey } from './data/store.js';
 import { go, swap, Loading, Problem, Empty, shortTv, ShareLink } from './ui.jsx';
 
 const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
@@ -36,9 +36,14 @@ function channelOf(g, { streaming, local }) {
 // the same picture sheet as a held card: Copy, Share, or press and hold to save.
 const SITE = /^https?:$/.test(location.protocol) ? '' : 'https://fumblerooski.app'; // the iPhone app asks the website
 // Only the leagues the person has on, same as the grid on screen.
-function boardPicture(day, lgs) {
+function boardPicture(day, lgs, favs) {
   const all = Object.values(LEAGUE).filter((l) => !l.fight).map((l) => l.id);
-  const only = lgs.length && all.some((id) => !lgs.includes(id)) ? `?lg=${[...lgs].sort().join(',')}` : '';
+  const q = new URLSearchParams();
+  if (lgs.length && all.some((id) => !lgs.includes(id))) q.set('lg', [...lgs].sort().join(','));
+  // Pinned teams get their star in the picture too.
+  const mine = favs.map(favKey).filter((k) => lgs.includes(k.split(':')[0])).sort();
+  if (mine.length) q.set('fav', mine.join(','));
+  const only = q.toString() ? `?${q}` : '';
   window.dispatchEvent(new CustomEvent('fr:picture', { detail: {
     name: `tv-guide-${day}`,
     make: async () => { const r = await fetch(`${SITE}/og/tvgrid/all/${day}.png${only}`); if (!r.ok || !/image/.test(r.headers.get('content-type') || '')) throw new Error(String(r.status)); return r.blob(); },
@@ -51,6 +56,8 @@ export default function TvGuide({ day: dayParam }) {
   const day = dayParam || today;
   const isToday = day === today;
   const lgs = shownLeagues(prefs).filter((l) => !l.fight).map((l) => l.id);
+  const favs = useFavs();
+  const favSet = useMemo(() => new Set(favs.map(favKey)), [favs]);
   const [streaming, setStreaming] = useState(false);
   const [local, setLocal] = useState(false);
   const q = useQuery(`tv:${day}:${lgs.join(',')}`, async () => {
@@ -119,7 +126,7 @@ export default function TvGuide({ day: dayParam }) {
         <button className="chipb" aria-pressed={local} onClick={() => setLocal((v) => !v)}>Local TV</button>
         <span className="tvnote">All times {new Intl.DateTimeFormat([], { timeZoneName: 'short' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value || 'local'}</span>
         {/* The link names the day, so it shows that day's lineup whenever it's opened. */}
-        <button className="bshare" aria-label="Picture of the whole board" onClick={() => boardPicture(day, lgs)}>
+        <button className="bshare" aria-label="Picture of the whole board" onClick={() => boardPicture(day, lgs, favs)}>
           <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="M21 16.5 15.5 11 6 19.5" /></svg>
         </button>
         <ShareLink path={`tv/${day}`} label="Share this TV guide" />
@@ -137,7 +144,7 @@ export default function TvGuide({ day: dayParam }) {
                   <div key={r.ch} className="tvrow" style={{ height: r.lanes * LANE + 8 }}>
                     <div className="tvch" style={{ width: LABEL }}><span style={r.ch.length > 6 ? { fontSize: r.ch.length > 8 ? 10 : 11 } : undefined}>{r.ch}</span></div>
                     <div className="tvlane" style={{ width: grid.width }}>
-                      {r.list.map((x) => <Block key={x.g.lg + x.g.id} x={x} t0={grid.t0} />)}
+                      {r.list.map((x) => <Block key={x.g.lg + x.g.id} x={x} t0={grid.t0} favSet={favSet} />)}
                     </div>
                   </div>
                 ))}
@@ -149,7 +156,9 @@ export default function TvGuide({ day: dayParam }) {
   );
 }
 
-function Block({ x, t0 }) {
+const Star = () => <svg className="tvstar" viewBox="0 0 24 24" width="12" height="12" aria-label="Your team"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="currentColor" /></svg>;
+
+function Block({ x, t0, favSet }) {
   const { g } = x;
   const w = ((x.stop - x.t) / 60000) * PX - 4;
   const narrow = w < 150;
@@ -161,6 +170,7 @@ function Block({ x, t0 }) {
     return (
       <span className="tvteam" style={{ background: bg, color: ink }}>
         {atWord ? <i>{atWord}</i> : null}
+        {favSet.has(favKey(t)) ? <Star /> : null}
         {t.rank ? <b className="tvrk">{t.rank}</b> : null}
         <span className="tvnm">{narrow ? t.abbr : t.name}</span>
         {live || done ? <span className="tvsc" style={{ opacity: lose ? 0.6 : 1 }}>{t.score}</span> : null}
@@ -169,7 +179,7 @@ function Block({ x, t0 }) {
   };
   const when = live ? g.statusText : done ? 'Final' : clock(x.t);
   return (
-    <button className={'tvblk' + (done ? ' done' : '')} style={{ left: ((x.t - t0) / 60000) * PX + 2, width: w, top: x.lane * LANE + 4, height: LANE - 4, '--lg': LEAGUE[g.lg]?.color }}
+    <button className={'tvblk' + (done ? ' done' : '') + (favSet.has(favKey(g.away)) || favSet.has(favKey(g.home)) ? ' mine' : '')} style={{ left: ((x.t - t0) / 60000) * PX + 2, width: w, top: x.lane * LANE + 4, height: LANE - 4, '--lg': LEAGUE[g.lg]?.color }}
       onClick={() => go(`game/${g.lg}/${g.id}`)}
       aria-label={`${LEAGUE[g.lg]?.short}: ${g.away.name} ${g.neutral ? 'vs' : 'at'} ${g.home.name}, ${live || done ? `${g.away.score} to ${g.home.score}, ` : ''}${when}`}>
       <span className="tvwhen">{live ? <em className="tvlive" /> : null}<b>{LEAGUE[g.lg]?.short}</b> {when}</span>

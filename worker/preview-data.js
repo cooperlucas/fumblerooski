@@ -141,7 +141,7 @@ export async function tvFacts(dayIn, get) {
       const nat = (c.geoBroadcasts || []).filter((x) => /national/i.test(x.market?.type || '') && !/radio/i.test(x.type?.shortName || '')).map((x) => x.media?.shortName).filter(Boolean).map((n) => NET[n] || n);
       const net = nat.find((n) => !STREAM.test(n));
       if (!net) continue;
-      const side = (ha) => { const x = c.competitors?.find((k) => k.homeAway === ha) || {}; const t = x.team || {}; return { name: shortName(t, L.college), abbr: t.abbreviation || '', rank: L.college ? rankOf(x) : 0, color: t.color, alt: t.alternateColor, score: x.score ?? '' }; };
+      const side = (ha) => { const x = c.competitors?.find((k) => k.homeAway === ha) || {}; const t = x.team || {}; return { id: String(t.id || ''), name: shortName(t, L.college), abbr: t.abbreviation || '', rank: L.college ? rankOf(x) : 0, color: t.color, alt: t.alternateColor, score: x.score ?? '' }; };
       const away = side('away'), home = side('home');
       const state = st.state === 'in' ? 'in' : st.state === 'post' ? 'post' : 'pre';
       const weight = (BIG.has(net) ? 30 : CABLE.has(net) ? 18 : 8) + (away.rank ? 26 - away.rank : 0) / 2 + (home.rank ? 26 - home.rank : 0) / 2 + (L.id === 'nfl' ? 20 : 0) + (c.timeValid === false ? -50 : 0);
