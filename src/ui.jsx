@@ -289,6 +289,12 @@ export const Empty = ({ children }) => <div className="note">{children}</div>;
 export const Stamp = () => null;
 
 /* ---------- chrome ---------- */
+const TvIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2.8" y="7" width="18.4" height="12.6" rx="2.6" strokeWidth="2.5" />
+    <path d="M8.2 2.8 12 6.6l3.8-3.8" strokeWidth="2.4" />
+  </svg>
+);
 const SearchIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
     <path d="M15.4 15.4 L20.4 20.4" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" />
@@ -425,6 +431,7 @@ export function RootHeader() {
           <FitTagline />
         </div>
         <div className="headbtns">
+          <button className="round" aria-label="TV Guide" onClick={() => go('tv')}><TvIcon /></button>
           <button className="round" aria-label="Search" onClick={() => go('search')}><SearchIcon /></button>
           <button className="round" aria-label="Settings" onClick={() => go('settings')}><GearIcon /></button>
         </div>

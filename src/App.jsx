@@ -455,7 +455,6 @@ function Scores() {
       <div className="chips" role="group" aria-label="League">
         <button className="chipb rchip" aria-pressed={!pickL} aria-label="Headliners" title="Headliners" onClick={() => setLg('top')}><StarCut /></button>
         {shownLeagues(prefs).map((l) => <button key={l.id} className="chipb" aria-pressed={pickL === l.id} onClick={() => setLg(l.id)}>{l.short}</button>)}
-        <button className="chipb tvchip" onClick={() => go('tv')} aria-label="TV Guide"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M8 2.5 12 6l4-3.5" /></svg>TV</button>
       </div>
       {!pickL ? <><AlertsNews /><InstallNudge /></> : null}
       {q.loading && !q.data ? <Loading rows={5} /> : q.error && !q.data ? <Problem error={q.error} retry={q.reload} /> : !pickL ? (

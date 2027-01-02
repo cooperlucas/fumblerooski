@@ -1152,4 +1152,3 @@ button.pick.date { cursor: pointer; }
 .tvsc { flex: none; font-weight: 900; font-variant-numeric: tabular-nums; }
 .tvnow { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #FF4A3D; z-index: 1; pointer-events: none; }
 
-.chipb.tvchip { display: inline-flex; align-items: center; gap: 6px; }
