@@ -118,7 +118,13 @@ export async function previewImage(req, env, ctx) {
   let f = null;
   try { f = await within(factsFor(kind === 'tv' || kind === 'tvgrid' ? ['tv', id] : [kind, lg, id], ctx), 6000); } catch { /* falls back below */ }
   if (!f?.pic) return env.ASSETS.fetch(new Request(`${url.origin}/og.png`));
-  if (kind === 'tvgrid') return f.grid ? drawn(tvGridSvg(f.grid), url, ctx, cache, key, 0) : env.ASSETS.fetch(new Request(`${url.origin}/og.png`));
+  if (kind === 'tvgrid') {
+    if (!f.grid) return env.ASSETS.fetch(new Request(`${url.origin}/og.png`));
+    // ?lg=cfb,nfl: only those leagues (the person's shown leagues in the app)
+    const only = (url.searchParams.get('lg') || '').split(',').filter(Boolean);
+    const grid = only.length ? { ...f.grid, games: f.grid.games.filter((g) => only.includes(g.lg)) } : f.grid;
+    return drawn(tvGridSvg(grid), url, ctx, cache, key, 0);
+  }
   const p = { ...f.pic };
   if (kind === 'game') {
     const [al, hl] = await Promise.all([inlineImage(p.away.logoUrl, 300, 300), inlineImage(p.home.logoUrl, 300, 300)]);

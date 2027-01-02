@@ -238,7 +238,7 @@ export function tvGridSvg(grid, now = Date.now()) {
     y += rh;
   });
   // A now line while the day is on
-  if (now > t0 && now < t1) { const nx = gx + (now - t0) * px; o += `<rect x="${nx - 1.5}" y="${HEAD}" width="3" height="${TIMES + rowsH}" fill="${LIVE}"/>`; }
+  if (now > t0 && now < t1) { const nx = gx + (now - t0) * px; o += `<rect x="${nx - 1.5}" y="${gy}" width="3" height="${rowsH}" fill="${LIVE}"/>`; }
   const mark = 'FUMBLEROOSKI', markW = textWidth(mark, F.display, 34);
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
 <rect width="${w}" height="${h}" fill="${BG}"/>
