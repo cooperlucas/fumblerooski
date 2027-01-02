@@ -41,7 +41,8 @@ async function factsFor(parts, ctx) {
 }
 
 // A short tag of what the picture shows, so a changed score gets a new picture address (apps cache pictures by address).
-const tagOf = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
+const LOOK = 2; // bump when the pictures' design changes, so cached ones are redrawn
+const tagOf = (s) => { s = `${LOOK}:${s}`; let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
 
 class SetAttr { constructor(attr, value) { this.attr = attr; this.value = value; } element(el) { if (this.value != null) el.setAttribute(this.attr, this.value); } }
 class SetText { constructor(value) { this.value = value; } element(el) { if (this.value != null) el.setInnerContent(this.value); } }

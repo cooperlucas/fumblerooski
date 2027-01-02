@@ -59,12 +59,12 @@ ${txt(W - 60, H - 34, mark, F.display, markSize, INK, 'end', ' letter-spacing="0
 // game: { league, leagueColor, state: 'pre'|'in'|'post', status, note, away, home } with sides
 // { name, abbr, rank, record, score, winner, color, alt, logo (data URI) }.
 export function gameSvg(g) {
-  const sides = [['away', 230], ['home', 970]];
+  const sides = [['away', 215], ['home', 985]];
   let body = '';
   const washes = sides.map(([k, cx]) => ({ cx, cy: 260, r: 520, color: glow(g[k].color, g[k].alt) }));
   for (const [k, cx] of sides) {
     const t = g[k];
-    body += img(t.logo, cx - 120, 130, 240, 240);
+    body += img(t.logo, cx - 110, 140, 220, 220);
     if (!t.logo) body += txt(cx, 290, t.abbr || '', F.display, 90, INK, 'middle');
     const rank = t.rank ? `#${t.rank} ` : '';
     const nameFit = fit(t.name, F.bold, 360 - textWidth(rank, F.bold, 40), 44, 26);
@@ -78,7 +78,7 @@ export function gameSvg(g) {
   } else {
     const a = String(g.away.score ?? ''), h = String(g.home.score ?? '');
     // The two scores hug a dash in the middle, each with room up to its logo.
-    const size = Math.min(150, fit(a.length >= h.length ? a : h, F.display, 205, 150, 70).size);
+    const size = Math.min(150, fit(a.length >= h.length ? a : h, F.display, 195, 150, 70).size);
     const col = (t) => (g.state === 'post' && !t.winner && (g.away.winner || g.home.winner) ? DIM : INK);
     body += txt(562, 300, a, F.display, size, col(g.away), 'end');
     body += txt(638, 300, h, F.display, size, col(g.home), 'start');
